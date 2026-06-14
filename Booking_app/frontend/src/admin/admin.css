@@ -1,0 +1,358 @@
+/* ======================================================================
+   VNAir Admin — bổ sung trên nền App.css (tái dùng biến --primary, .card…)
+   ====================================================================== */
+.admin-hero {
+  background: linear-gradient(120deg, #11193a 0%, #243b8f 55%, #0a7ea4 130%);
+}
+
+/* ===== Tabs ===== */
+.admin-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.1rem;
+}
+.admin-tabs .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.7rem 1.15rem;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  color: var(--text-light);
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: all 0.15s;
+}
+.admin-tabs .tab:hover { color: var(--text-dark); }
+.admin-tabs .tab.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+/* ===== Toolbar ===== */
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+.toolbar-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--text-light);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.form-control.sm {
+  width: auto;
+  min-width: 130px;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.9rem;
+}
+.btn.sm {
+  width: auto;
+  padding: 0.55rem 0.95rem;
+  font-size: 0.92rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* ===== Bảng ===== */
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+.admin-table th {
+  text-align: left;
+  padding: 0.7rem 0.8rem;
+  background: var(--primary-soft);
+  color: var(--text-dark);
+  font-weight: 700;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.admin-table td {
+  padding: 0.6rem 0.8rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.admin-table tbody tr:last-child td { border-bottom: none; }
+.admin-table tbody tr:hover { background: #f8faff; }
+.admin-table td .sub { color: var(--text-light); font-size: 0.82rem; }
+.admin-table td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.admin-table td.nowrap, .nowrap { white-space: nowrap; }
+.admin-table td.actions {
+  display: flex;
+  gap: 0.25rem;
+  justify-content: flex-end;
+}
+
+/* ===== Badge & trạng thái ===== */
+.badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: #eef0f5;
+  color: var(--text-light);
+}
+.badge.ok { background: var(--success-soft); color: var(--success); }
+.badge.warn { background: #fff4e5; color: #b54708; }
+.badge.danger { background: #fee4e2; color: var(--danger); }
+
+.status-select {
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: #fff;
+}
+.status-select.ok { color: var(--success); border-color: #abefc6; background: var(--success-soft); }
+.status-select.warn { color: #b54708; border-color: #fddcab; background: #fff4e5; }
+.status-select.danger { color: var(--danger); border-color: #fda29b; background: #fee4e2; }
+
+/* ===== Icon button ===== */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  background: #fff;
+  border-radius: 8px;
+  color: var(--text-light);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.icon-btn:hover { color: var(--primary); border-color: var(--primary-border); background: var(--primary-soft); }
+.icon-btn.danger:hover { color: var(--danger); border-color: #fda29b; background: #fee4e2; }
+.icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ===== Modal ===== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 24, 40, 0.55);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 4vh 1rem;
+  z-index: 100;
+  overflow-y: auto;
+}
+.modal-box {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  width: 100%;
+  max-width: 540px;
+  animation: pop 0.16s ease-out;
+}
+.modal-box.wide { max-width: 880px; }
+@keyframes pop { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.1rem 1.4rem;
+  border-bottom: 1px solid var(--border);
+}
+.modal-head h3 { margin: 0; font-size: 1.15rem; }
+.modal-body { padding: 1.3rem 1.4rem; }
+
+/* ===== Combo (ô tìm kiếm) ===== */
+.combo { position: relative; }
+.combo-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 4px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  max-height: 260px;
+  overflow-y: auto;
+  z-index: 20;
+}
+.combo-item {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 0.2rem 0.6rem;
+  padding: 0.5rem 0.8rem;
+  cursor: pointer;
+  align-items: baseline;
+}
+.combo-item:hover, .combo-item.active { background: var(--primary-soft); }
+.combo-code { font-family: ui-monospace, monospace; font-weight: 700; color: var(--primary); }
+.combo-label { font-weight: 600; }
+.combo-sub { grid-column: 2; color: var(--text-light); font-size: 0.82rem; }
+.combo-empty { padding: 0.7rem 0.8rem; color: var(--text-light); }
+
+/* ===== Fare preview ===== */
+.fare-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  background: var(--primary-soft);
+  border: 1px dashed var(--primary-border);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.9rem;
+  margin: 0.4rem 0 0.2rem;
+  font-size: 0.9rem;
+  color: var(--text-light);
+}
+.fare-preview strong { color: var(--primary-dark); }
+
+/* ===== Manifest ===== */
+.manifest-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.8rem;
+}
+.manifest-route { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-dark); }
+.manifest-actions { display: flex; gap: 0.5rem; align-items: center; }
+.search-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.3rem 0.6rem;
+  color: var(--text-light);
+}
+.search-box input { border: none; outline: none; font-size: 0.9rem; min-width: 180px; }
+
+.muted { color: var(--text-light); }
+
+/* ===== Phân trang ===== */
+.pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+}
+.page-info { color: var(--text-light); font-size: 0.9rem; }
+.page-btns { display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; }
+.page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 0.6rem;
+  justify-content: center;
+  border: 1px solid var(--border);
+  background: #fff;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-dark);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.page-btn:hover:not(:disabled):not(.active) {
+  border-color: var(--primary-border);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.page-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  cursor: default;
+}
+.page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.page-ellipsis { padding: 0 0.2rem; color: var(--text-light); }
+
+/* ===== Đăng nhập ===== */
+.login-card {
+  max-width: 420px;
+  margin: 0 auto;
+  text-align: center;
+}
+.login-card form { text-align: left; margin-top: 1rem; }
+.login-card h2 { margin-bottom: 0.3rem; }
+.login-icon {
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+/* ===== Thanh người dùng trên hero ===== */
+.admin-userbar {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  z-index: 5;
+}
+.admin-userchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.8rem;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.admin-userchip em { font-style: normal; opacity: 0.75; font-weight: 500; }
+.logout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.8rem;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.logout-btn:hover { background: rgba(255, 255, 255, 0.25); }

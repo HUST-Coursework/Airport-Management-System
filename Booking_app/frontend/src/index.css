@@ -1,0 +1,12 @@
+/* Reset tối thiểu — toàn bộ style của app nằm trong App.css */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+#root {
+  min-height: 100svh;
+}
