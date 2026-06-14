@@ -614,32 +614,36 @@ function AdminLogin({ onLoggedIn }: { onLoggedIn: (user: AdminUser) => void }) {
         <h1><ShieldAlert size={28} /> VNAir Admin</h1>
         <p>Khu vực Quản trị · Yêu cầu đăng nhập</p>
       </header>
-      <div className="app-container">
-        <div className="card login-card">
-          <div className="login-icon"><Lock size={26} /></div>
-          <h2>Đăng nhập Quản trị</h2>
-          <p className="muted" style={{ marginTop: '-0.4rem' }}>
-            Vui lòng đăng nhập để quản lý lịch trình & máy bay.
-          </p>
-          <form onSubmit={submit}>
-            {error && <div className="error-message">{error}</div>}
-            <div className="form-group">
-              <label><UserRound size={15} /> Tên đăng nhập</label>
-              <input className="form-control" required autoFocus value={username}
-                onChange={e => setUsername(e.target.value)} placeholder="admin" />
-            </div>
-            <div className="form-group">
-              <label><KeyRound size={15} /> Mật khẩu</label>
-              <input type="password" className="form-control" required value={password}
-                onChange={e => setPassword(e.target.value)} placeholder="••••••••" />
-            </div>
-            <button type="submit" className="btn btn-primary" disabled={loading} style={{ width: '100%' }}>
-              {loading ? <><span className="spinner" /> Đang đăng nhập...</> : <>Đăng nhập</>}
-            </button>
-          </form>
-          <p className="hint" style={{ marginTop: '1rem' }}>
-            <Info size={14} /> Tài khoản mặc định: <strong>admin</strong> / <strong>admin123</strong> (đổi mật khẩu trong bảng QUAN_TRI_VIEN).
-          </p>
+
+      {/* Popup đăng nhập (không đóng được — bắt buộc đăng nhập mới vào) */}
+      <div className="modal-overlay login-overlay">
+        <div className="modal-box login-modal">
+          <div className="modal-body">
+            <div className="login-icon"><Lock size={26} /></div>
+            <h2 style={{ textAlign: 'center', margin: '0 0 0.2rem' }}>Đăng nhập Quản trị</h2>
+            <p className="muted" style={{ textAlign: 'center', marginTop: 0 }}>
+              Vui lòng đăng nhập để quản lý lịch trình & máy bay.
+            </p>
+            <form onSubmit={submit}>
+              {error && <div className="error-message">{error}</div>}
+              <div className="form-group">
+                <label><UserRound size={15} /> Tên đăng nhập</label>
+                <input className="form-control" required autoFocus value={username}
+                  onChange={e => setUsername(e.target.value)} placeholder="admin" />
+              </div>
+              <div className="form-group">
+                <label><KeyRound size={15} /> Mật khẩu</label>
+                <input type="password" className="form-control" required value={password}
+                  onChange={e => setPassword(e.target.value)} placeholder="••••••••" />
+              </div>
+              <button type="submit" className="btn btn-primary" disabled={loading} style={{ width: '100%' }}>
+                {loading ? <><span className="spinner" /> Đang đăng nhập...</> : <>Đăng nhập</>}
+              </button>
+            </form>
+            <p className="hint" style={{ marginTop: '1rem' }}>
+              <Info size={14} /> Tài khoản mặc định: <strong>admin</strong> / <strong>admin123</strong> (đổi mật khẩu trong bảng QUAN_TRI_VIEN).
+            </p>
+          </div>
         </div>
       </div>
     </>
@@ -688,6 +692,10 @@ function Dashboard({ user, onLogout }: { user: AdminUser; onLogout: () => void }
   const [flAirline, setFlAirline] = useState('');
   const [flUpcoming, setFlUpcoming] = useState(true);
   const [flFrom, setFlFrom] = useState('');
+  const [flDep, setFlDep] = useState('');   // sân bay đi
+  const [flArr, setFlArr] = useState('');   // sân bay đến
+  const [flSearchInput, setFlSearchInput] = useState('');  // ô gõ (chưa debounce)
+  const [flSearch, setFlSearch] = useState('');             // từ khóa đã debounce → gửi API
 
   // Phân trang
   const [acPage, setAcPage] = useState(1);
@@ -724,6 +732,9 @@ function Dashboard({ user, onLogout }: { user: AdminUser; onLogout: () => void }
       if (flAirline) params.airline = flAirline;
       if (flUpcoming) params.upcoming_only = true;
       if (flFrom) params.from_date = flFrom;
+      if (flDep) params.dep = flDep;
+      if (flArr) params.arr = flArr;
+      if (flSearch) params.search = flSearch;
       const res = await adminApi.get<Paginated<FlightAdmin>>(`${ADMIN}/flights`, { params });
       setFlights(res.data.items);
       setFlMeta({ total: res.data.total, pages: res.data.pages });
@@ -731,7 +742,16 @@ function Dashboard({ user, onLogout }: { user: AdminUser; onLogout: () => void }
     } catch (err) {
       setError(apiError(err, 'Không tải được lịch chuyến bay. Kiểm tra Backend (cổng 8000) & MySQL.'));
     } finally { setLoading(false); }
-  }, [flAirline, flUpcoming, flFrom, flPage]);
+  }, [flAirline, flUpcoming, flFrom, flDep, flArr, flSearch, flPage]);
+
+  // Debounce ô tìm kiếm chuyến bay → đổi flSearch sau 350ms, reset về trang 1
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setFlSearch(flSearchInput.trim());
+      setFlPage(1);
+    }, 350);
+    return () => clearTimeout(id);
+  }, [flSearchInput]);
 
   useEffect(() => {
     adminApi.get<Airline[]>(`${ADMIN}/airlines`).then(r => setAirlines(r.data)).catch(() => {});
@@ -808,29 +828,78 @@ function Dashboard({ user, onLogout }: { user: AdminUser; onLogout: () => void }
         {/* ====== TAB: Lịch chuyến bay ====== */}
         {tab === 'flights' && (
           <div className="card">
-            <div className="toolbar">
-              <div className="toolbar-filters">
-                <span className="filter-label"><Filter size={14} /> Lọc:</span>
-                <select className="form-control sm" value={flAirline}
-                  onChange={e => { setFlAirline(e.target.value); setFlPage(1); }}>
-                  <option value="">Tất cả hãng</option>
-                  {airlines.map(a => <option key={a.Ma_hang} value={a.Ma_hang}>{a.Ten_hang}</option>)}
-                </select>
-                <input type="date" className="form-control sm" value={flFrom}
-                  onChange={e => { setFlFrom(e.target.value); setFlPage(1); }} title="Từ ngày" />
-                <label className={flUpcoming ? 'chip selected' : 'chip'}>
-                  <input type="checkbox" checked={flUpcoming}
-                    onChange={() => { setFlUpcoming(v => !v); setFlPage(1); }} />
-                  Chỉ chuyến sắp tới
-                </label>
+            <div className="filterbar">
+              <div className="filterbar-top">
+                <div className="search-box grow">
+                  <Search size={15} />
+                  <input placeholder="Tìm số hiệu / tuyến / máy bay / hãng"
+                    value={flSearchInput} onChange={e => setFlSearchInput(e.target.value)} />
+                  {flSearchInput && (
+                    <button className="search-clear" title="Xóa"
+                      onClick={() => setFlSearchInput('')}><X size={14} /></button>
+                  )}
+                </div>
                 <button className="icon-btn" onClick={loadFlights} title="Tải lại"><RefreshCw size={15} /></button>
+                <button className="btn btn-primary sm" onClick={() => setFlightForm({ editing: null })}>
+                  <Plus size={16} /> Tạo chuyến bay
+                </button>
               </div>
-              <button className="btn btn-primary sm" onClick={() => setFlightForm({ editing: null })}>
-                <Plus size={16} /> Tạo chuyến bay
-              </button>
+
+              <div className="filterbar-fields">
+                <div className="fld">
+                  <label>Hãng</label>
+                  <select className="form-control sm" value={flAirline}
+                    onChange={e => { setFlAirline(e.target.value); setFlPage(1); }}>
+                    <option value="">Tất cả hãng</option>
+                    {airlines.map(a => <option key={a.Ma_hang} value={a.Ma_hang}>{a.Ten_hang}</option>)}
+                  </select>
+                </div>
+
+                <div className="fld route-fld">
+                  <label>Tuyến bay</label>
+                  <div className="route-pair">
+                    <select className="form-control sm" value={flDep} title="Sân bay đi"
+                      onChange={e => { setFlDep(e.target.value); setFlPage(1); }}>
+                      <option value="">Đi: tất cả</option>
+                      {airports.map(a => <option key={a.Ma_SB} value={a.Ma_SB}>{a.Ma_SB} · {a.Thanh_pho}</option>)}
+                    </select>
+                    <ArrowRight size={15} className="route-arrow" />
+                    <select className="form-control sm" value={flArr} title="Sân bay đến"
+                      onChange={e => { setFlArr(e.target.value); setFlPage(1); }}>
+                      <option value="">Đến: tất cả</option>
+                      {airports.map(a => <option key={a.Ma_SB} value={a.Ma_SB}>{a.Ma_SB} · {a.Thanh_pho}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="fld">
+                  <label>Từ ngày</label>
+                  <input type="date" className="form-control sm" value={flFrom}
+                    onChange={e => { setFlFrom(e.target.value); setFlPage(1); }} />
+                </div>
+
+                <div className="fld">
+                  <label>&nbsp;</label>
+                  <label className={flUpcoming ? 'chip selected' : 'chip'}>
+                    <input type="checkbox" checked={flUpcoming}
+                      onChange={() => { setFlUpcoming(v => !v); setFlPage(1); }} />
+                    Chỉ chuyến sắp tới
+                  </label>
+                </div>
+
+                {(flAirline || flDep || flArr || flFrom || flSearchInput) && (
+                  <div className="fld">
+                    <label>&nbsp;</label>
+                    <button className="btn-reset" onClick={() => {
+                      setFlAirline(''); setFlDep(''); setFlArr(''); setFlFrom('');
+                      setFlSearchInput(''); setFlPage(1);
+                    }}><X size={14} /> Xóa lọc</button>
+                  </div>
+                )}
+              </div>
             </div>
 
-            <p className="result-count">{loading ? 'Đang tải...' : <>Có <strong>{flMeta.total}</strong> chuyến bay</>}</p>
+            <p className="result-count">{loading ? 'Đang tải...' : <>Có <strong>{flMeta.total}</strong> chuyến bay{flSearch && <> khớp “{flSearch}”</>}</>}</p>
 
             <div className="table-wrap">
               <table className="admin-table">

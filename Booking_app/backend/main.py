@@ -17,6 +17,30 @@ import schemas
 models.Base.metadata.create_all(bind=database.engine)
 
 
+def _ensure_customer_column():
+    """VE_MAY_BAY là bảng đã có sẵn — create_all không tự thêm cột mới.
+    Thêm cột ID_Khach_Hang (nếu chưa có) để gắn vé với tài khoản khách hàng."""
+    from sqlalchemy import text
+    with database.engine.begin() as conn:
+        exists = conn.execute(text(
+            "SELECT COUNT(*) FROM information_schema.columns "
+            "WHERE table_schema = DATABASE() AND table_name = 'VE_MAY_BAY' "
+            "AND column_name = 'ID_Khach_Hang'"
+        )).scalar()
+        if not exists:
+            conn.execute(text(
+                "ALTER TABLE VE_MAY_BAY ADD COLUMN ID_Khach_Hang INT NULL, "
+                "ADD CONSTRAINT fk_ve_khach_hang FOREIGN KEY (ID_Khach_Hang) "
+                "REFERENCES KHACH_HANG(ID_Khach_Hang)"
+            ))
+
+
+try:
+    _ensure_customer_column()
+except Exception as _e:  # pragma: no cover - chỉ log, không chặn khởi động
+    print(f"[WARN] Không thể thêm cột ID_Khach_Hang: {_e}")
+
+
 def seed_default_admin():
     """Tạo tài khoản quản trị mặc định nếu bảng QUAN_TRI_VIEN còn rỗng."""
     db = database.SessionLocal()
@@ -46,10 +70,26 @@ app = FastAPI(title="Flight Booking API")
 def require_admin(authorization: str = Header(default="")) -> str:
     if not authorization.startswith("Bearer "):
         raise HTTPException(401, "Thiếu token đăng nhập")
-    username = auth.verify_token(authorization[len("Bearer "):])
+    username = auth.verify_token(authorization[len("Bearer "):], kind="admin")
     if not username:
         raise HTTPException(401, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn")
     return username
+
+
+def require_customer(
+    authorization: str = Header(default=""),
+    db: Session = Depends(database.get_db),
+) -> "models.KhachHang":
+    """Bắt buộc khách hàng đăng nhập (token kind=customer). Trả về bản ghi KhachHang."""
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Vui lòng đăng nhập để tiếp tục")
+    email = auth.verify_token(authorization[len("Bearer "):], kind="customer")
+    if not email:
+        raise HTTPException(401, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn")
+    customer = db.query(models.KhachHang).filter(models.KhachHang.Email == email).first()
+    if not customer:
+        raise HTTPException(401, "Tài khoản không tồn tại")
+    return customer
 
 app.add_middleware(
     CORSMiddleware,
@@ -268,7 +308,11 @@ def flight_fares(flight_id: int, db: Session = Depends(database.get_db)):
 #   Lỗi ở bất kỳ bước nào → ROLLBACK toàn bộ
 # ---------------------------------------------------------------------------
 @app.post("/api/book", response_model=schemas.BookingResponse)
-def book_flight(booking: schemas.BookingRequest, db: Session = Depends(database.get_db)):
+def book_flight(
+    booking: schemas.BookingRequest,
+    customer: models.KhachHang = Depends(require_customer),
+    db: Session = Depends(database.get_db),
+):
     if booking.Hang_ghe not in SEAT_CLASSES:
         raise HTTPException(400, f"Hạng ghế không hợp lệ: {booking.Hang_ghe}")
 
@@ -327,6 +371,7 @@ def book_flight(booking: schemas.BookingRequest, db: Session = Depends(database.
                         Ma_ve=pnr,
                         ID_Hanh_Khach=passenger.ID_Hanh_Khach,
                         ID_Chuyen_Bay=flight.ID_Chuyen_Bay,
+                        ID_Khach_Hang=customer.ID_Khach_Hang,
                         Gia_ve=gia_ve,
                         Hang_ghe=booking.Hang_ghe,
                     )
@@ -355,6 +400,122 @@ def book_flight(booking: schemas.BookingRequest, db: Session = Depends(database.
 
 
 # ===========================================================================
+# TÀI KHOẢN KHÁCH HÀNG (đăng ký / đăng nhập / vé của tôi / huỷ vé)
+# ===========================================================================
+@app.post("/api/customer/register", response_model=schemas.CustomerAuthResponse, status_code=201)
+def customer_register(payload: schemas.CustomerRegister, db: Session = Depends(database.get_db)):
+    email = payload.Email.strip().lower()
+    if "@" not in email or "." not in email:
+        raise HTTPException(400, "Email không hợp lệ")
+    if db.query(models.KhachHang).filter(models.KhachHang.Email == email).first():
+        raise HTTPException(409, "Email này đã được đăng ký")
+    kh = models.KhachHang(
+        Email=email,
+        Mat_khau_hash=auth.hash_password(payload.Mat_khau),
+        Ho_ten=payload.Ho_ten.strip(),
+        So_dien_thoai=(payload.So_dien_thoai or "").strip() or None,
+    )
+    db.add(kh)
+    db.commit()
+    db.refresh(kh)
+    return schemas.CustomerAuthResponse(
+        token=auth.create_token(kh.Email, kind="customer"),
+        Khach_hang=schemas.CustomerOut.model_validate(kh),
+    )
+
+
+@app.post("/api/customer/login", response_model=schemas.CustomerAuthResponse)
+def customer_login(payload: schemas.CustomerLogin, db: Session = Depends(database.get_db)):
+    email = payload.Email.strip().lower()
+    kh = db.query(models.KhachHang).filter(models.KhachHang.Email == email).first()
+    if not kh or not auth.verify_password(payload.Mat_khau, kh.Mat_khau_hash):
+        raise HTTPException(401, "Sai email hoặc mật khẩu")
+    return schemas.CustomerAuthResponse(
+        token=auth.create_token(kh.Email, kind="customer"),
+        Khach_hang=schemas.CustomerOut.model_validate(kh),
+    )
+
+
+@app.get("/api/customer/me", response_model=schemas.CustomerOut)
+def customer_me(customer: models.KhachHang = Depends(require_customer)):
+    return schemas.CustomerOut.model_validate(customer)
+
+
+@app.get("/api/customer/me/tickets", response_model=List[schemas.MyTicket])
+def customer_tickets(
+    customer: models.KhachHang = Depends(require_customer),
+    db: Session = Depends(database.get_db),
+):
+    rows = (
+        db.query(models.VeMayBay, models.HanhKhach, models.ChuyenBay, models.HangHK.Ten_hang)
+        .join(models.HanhKhach, models.VeMayBay.ID_Hanh_Khach == models.HanhKhach.ID_Hanh_Khach)
+        .join(models.ChuyenBay, models.VeMayBay.ID_Chuyen_Bay == models.ChuyenBay.ID_Chuyen_Bay)
+        .join(models.MayBay, models.ChuyenBay.So_hieu_may_bay == models.MayBay.So_hieu)
+        .join(models.HangHK, models.MayBay.Ma_hang == models.HangHK.Ma_hang)
+        .filter(models.VeMayBay.ID_Khach_Hang == customer.ID_Khach_Hang)
+        .order_by(models.VeMayBay.Ngay_dat.desc())
+        .all()
+    )
+    return [
+        schemas.MyTicket(
+            Ma_ve=ve.Ma_ve,
+            Ho_ten=hk.Ho_ten,
+            So_hieu_chuyen_bay=cb.So_hieu_chuyen_bay,
+            Ma_SB_di=cb.Ma_SB_di,
+            Ma_SB_den=cb.Ma_SB_den,
+            Gio_di=cb.Gio_di,
+            Gio_den=cb.Gio_den,
+            Ten_hang=ten_hang,
+            Hang_ghe=ve.Hang_ghe,
+            Gia_ve=float(ve.Gia_ve),
+            Ngay_dat=ve.Ngay_dat,
+            Trang_thai=ve.Trang_thai,
+        )
+        for ve, hk, cb, ten_hang in rows
+    ]
+
+
+@app.patch("/api/customer/me/tickets/{ma_ve}/cancel", response_model=schemas.MyTicket)
+def customer_cancel_ticket(
+    ma_ve: str,
+    customer: models.KhachHang = Depends(require_customer),
+    db: Session = Depends(database.get_db),
+):
+    ve = db.get(models.VeMayBay, ma_ve)
+    if not ve or ve.ID_Khach_Hang != customer.ID_Khach_Hang:
+        raise HTTPException(404, "Không tìm thấy vé này trong tài khoản của bạn")
+    if str(ve.Trang_thai).startswith("Đã hủy") or str(ve.Trang_thai).startswith("Đã huỷ"):
+        raise HTTPException(400, "Vé đã ở trạng thái huỷ")
+    cb = db.get(models.ChuyenBay, ve.ID_Chuyen_Bay)
+    if cb and cb.Gio_di <= datetime.now():
+        raise HTTPException(400, "Không thể huỷ vé của chuyến đã khởi hành")
+    ve.Trang_thai = "Đã hủy"
+    db.commit()
+    db.refresh(ve)
+    hk = db.get(models.HanhKhach, ve.ID_Hanh_Khach)
+    ten_hang = None
+    if cb:
+        mb = db.get(models.MayBay, cb.So_hieu_may_bay)
+        if mb:
+            hh = db.get(models.HangHK, mb.Ma_hang)
+            ten_hang = hh.Ten_hang if hh else None
+    return schemas.MyTicket(
+        Ma_ve=ve.Ma_ve,
+        Ho_ten=hk.Ho_ten if hk else "",
+        So_hieu_chuyen_bay=cb.So_hieu_chuyen_bay if cb else None,
+        Ma_SB_di=cb.Ma_SB_di if cb else "",
+        Ma_SB_den=cb.Ma_SB_den if cb else "",
+        Gio_di=cb.Gio_di if cb else datetime.now(),
+        Gio_den=cb.Gio_den if cb else datetime.now(),
+        Ten_hang=ten_hang,
+        Hang_ghe=ve.Hang_ghe,
+        Gia_ve=float(ve.Gia_ve),
+        Ngay_dat=ve.Ngay_dat,
+        Trang_thai=ve.Trang_thai,
+    )
+
+
+# ===========================================================================
 # PHÂN HỆ QUẢN TRỊ (Admin / Airline App) — Manager_info.md
 #   1. Quản lý danh mục Máy bay
 #   2. Lên lịch Chuyến bay (chống xung đột lịch bay)
@@ -368,7 +529,7 @@ def admin_login(payload: schemas.LoginRequest, db: Session = Depends(database.ge
     if not admin or not auth.verify_password(payload.Mat_khau, admin.Mat_khau_hash):
         raise HTTPException(401, "Sai tên đăng nhập hoặc mật khẩu")
     return schemas.LoginResponse(
-        token=auth.create_token(admin.Ten_dang_nhap),
+        token=auth.create_token(admin.Ten_dang_nhap, kind="admin"),
         Ten_dang_nhap=admin.Ten_dang_nhap,
         Ho_ten=admin.Ho_ten,
         Vai_tro=admin.Vai_tro,
@@ -631,6 +792,9 @@ def _flights_query(db: Session):
 def admin_list_flights(
     airline: Optional[str] = None,
     aircraft: Optional[str] = None,
+    search: Optional[str] = None,
+    dep: Optional[str] = None,
+    arr: Optional[str] = None,
     from_date: Optional[date] = None,
     upcoming_only: bool = False,
     page: int = Query(1, ge=1),
@@ -642,6 +806,21 @@ def admin_list_flights(
         q = q.filter(models.MayBay.Ma_hang == airline)
     if aircraft:
         q = q.filter(models.ChuyenBay.So_hieu_may_bay == aircraft)
+    if dep:
+        q = q.filter(models.ChuyenBay.Ma_SB_di == dep)
+    if arr:
+        q = q.filter(models.ChuyenBay.Ma_SB_den == arr)
+    if search:
+        kw = f"%{search.strip()}%"
+        q = q.filter(
+            or_(
+                models.ChuyenBay.So_hieu_chuyen_bay.like(kw),
+                models.ChuyenBay.So_hieu_may_bay.like(kw),
+                models.ChuyenBay.Ma_SB_di.like(kw),
+                models.ChuyenBay.Ma_SB_den.like(kw),
+                models.HangHK.Ten_hang.like(kw),
+            )
+        )
     if from_date:
         q = q.filter(func.date(models.ChuyenBay.Gio_di) >= from_date)
     if upcoming_only:

@@ -111,149 +111,6 @@ h1, h2, h3 {
 }
 .app-switch:hover { background: rgba(255, 255, 255, 0.28); }
 
-/* ======================================================================
-   Thẻ chọn hạng ghế (Fare modal) — giống thẻ giá VNA
-   ====================================================================== */
-.fare-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(16, 24, 40, 0.5);
-  backdrop-filter: blur(2px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1.2rem;
-  z-index: 300;
-}
-.fare-modal {
-  position: relative;
-  width: min(96vw, 1180px);
-  background: var(--card-bg);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-lg);
-  animation: pop 0.16s ease-out;
-}
-@keyframes pop { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
-.fare-close {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  z-index: 2;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  width: 34px;
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-light);
-  cursor: pointer;
-}
-.fare-close:hover { color: var(--danger); border-color: #fda29b; }
-
-.fare-card {
-  display: grid;
-  grid-template-columns: 1fr 1.5fr;
-  align-items: stretch;
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-/* Cột thông tin chuyến */
-.fare-flight {
-  padding: 1.6rem 1.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  justify-content: center;
-}
-.fare-flight-times {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 0.8rem;
-}
-.fare-tb { text-align: center; }
-.fare-time { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
-.fare-ap { color: var(--text-light); font-weight: 700; margin-top: 0.2rem; }
-.fare-mid {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-}
-.fare-track {
-  width: 100%;
-  height: 2px;
-  background: repeating-linear-gradient(90deg, var(--primary-border) 0 8px, transparent 8px 14px);
-}
-.fare-flight-meta { display: flex; flex-direction: column; gap: 0.5rem; color: var(--text-light); font-size: 0.92rem; }
-.fare-flight-meta > div { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
-.fare-flight-meta .airline-badge { margin-right: 0.1rem; }
-.fare-model { font-size: 0.85rem; text-transform: capitalize; }
-
-/* Cột các hạng ghế */
-.fare-classes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-}
-.fare-loading {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  color: var(--text-light);
-  padding: 2rem;
-}
-.fare-class {
-  position: relative;
-  border: none;
-  cursor: pointer;
-  padding: 2.2rem 0.8rem 1.4rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.15rem;
-  font-family: inherit;
-  transition: filter 0.15s, transform 0.1s;
-  color: #fff;
-}
-.fare-class:hover:not(:disabled) { filter: brightness(1.08); }
-.fare-class:active:not(:disabled) { transform: scale(0.99); }
-.fare-class.pho-thong  { background: #18606e; }
-.fare-class.dac-biet   { background: #cbdcd9; color: #143b3f; }
-.fare-class.thuong-gia { background: #d6a93e; color: #3a2c07; }
-.fare-class.het-cho { opacity: 0.55; cursor: not-allowed; filter: grayscale(0.5); }
-
-.fare-class-name { font-weight: 800; font-size: 1.02rem; letter-spacing: 0.01em; text-align: center; }
-.fare-tu { font-size: 0.85rem; opacity: 0.85; margin-top: 0.4rem; }
-.fare-price { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
-.fare-vnd { font-size: 0.85rem; opacity: 0.85; }
-.fare-chevron { margin-top: 0.5rem; opacity: 0.8; }
-
-.fare-badge {
-  position: absolute;
-  top: 0.6rem;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  background: #11293b;
-  color: #fff;
-  font-size: 0.72rem;
-  font-weight: 700;
-  padding: 0.18rem 0.6rem;
-  border-radius: 6px;
-  box-shadow: var(--shadow);
-}
-.fare-badge.sold-out { background: var(--danger); }
-
-@media (max-width: 760px) {
-  .fare-card { grid-template-columns: 1fr; }
-  .fare-classes { border-top: 1px solid var(--border); }
-}
-
 /* ===== Admin Override ===== */
 .admin-container {
   max-width: 1400px;
@@ -1460,4 +1317,504 @@ h1, h2, h3 {
   .swap-col {
     display: none;
   }
+}
+
+/* ======================================================================
+   Tài khoản khách hàng · Giỏ vé · Vé của tôi
+   ====================================================================== */
+/* ===== Thanh điều hướng trên hero ===== */
+.topbar {
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.5rem;
+  z-index: 5;
+}
+.topbar-brand,
+.topbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.9rem;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fff;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 0.15s;
+}
+.topbar-brand:hover,
+.topbar-btn:hover { background: rgba(255, 255, 255, 0.26); }
+.topbar-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.topbar-btn.active { background: rgba(255, 255, 255, 0.32); border-color: rgba(255, 255, 255, 0.6); }
+.topbar-btn.primary { background: #fff; color: var(--primary-dark); border-color: #fff; }
+.topbar-btn.primary:hover { background: #eef3fe; }
+.topbar-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.86rem;
+  opacity: 0.95;
+  padding: 0 0.3rem;
+}
+.topbar-btn { position: relative; }
+.cart-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  background: var(--danger);
+  color: #fff;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+/* ======================================================================
+   Thẻ chọn hạng ghế (FareModal) — popup giống VNA
+   ====================================================================== */
+.fare-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 24, 40, 0.55);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4vh 1rem;
+  z-index: 120;
+  overflow-y: auto;
+}
+.fare-modal {
+  position: relative;
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  width: 100%;
+  max-width: 760px;
+  animation: pop 0.16s ease-out;
+}
+.fare-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  background: #fff;
+  border-radius: 10px;
+  color: var(--text-light);
+  cursor: pointer;
+  z-index: 2;
+}
+.fare-close:hover { color: var(--danger); border-color: #fda29b; background: #fee4e2; }
+.fare-card { padding: 1.6rem 1.6rem 1.4rem; }
+
+/* Thông tin chuyến */
+.fare-flight {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 1.1rem;
+  margin-bottom: 1.2rem;
+}
+.fare-flight-times {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+.fare-tb { text-align: center; }
+.fare-time { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em; }
+.fare-ap { font-weight: 600; color: var(--text-light); }
+.fare-mid {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+.fare-track {
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--primary-border) 20%, var(--primary-border) 80%, transparent);
+  position: relative;
+}
+.fare-track::after {
+  content: '✈';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--primary);
+  font-size: 0.9rem;
+}
+.fare-dur-inline { display: flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; color: var(--text-light); }
+.fare-flight-meta { display: flex; flex-direction: column; gap: 0.35rem; color: var(--text-light); font-size: 0.92rem; }
+.fare-flight-meta > div { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+.fare-model { font-size: 0.88rem; }
+
+/* Hàng các hạng ghế */
+.fare-classes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.8rem;
+}
+.fare-loading { grid-column: 1 / -1; text-align: center; color: var(--text-light); padding: 1.5rem; }
+
+.fare-class {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 1.3rem 0.8rem 1rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  color: #fff;
+  text-align: center;
+  transition: transform 0.12s, box-shadow 0.12s;
+  min-height: 150px;
+  justify-content: center;
+}
+.fare-class:hover:not(:disabled) { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+.fare-class:disabled { cursor: not-allowed; }
+.fare-class.pho-thong { background: #18606e; }
+.fare-class.dac-biet { background: #cbdcd9; color: #143b3f; }
+.fare-class.thuong-gia { background: #d6a93e; color: #3a2c07; }
+.fare-class.het-cho { opacity: 0.55; filter: grayscale(0.4); }
+
+.fare-class-name { font-weight: 800; font-size: 0.98rem; letter-spacing: 0.01em; }
+.fare-tu { font-size: 0.8rem; opacity: 0.85; }
+.fare-price { font-size: 1.4rem; font-weight: 800; line-height: 1.1; }
+.fare-vnd { font-size: 0.78rem; opacity: 0.85; }
+.fare-chevron { margin-top: 0.3rem; opacity: 0.9; }
+
+.fare-badge {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--danger);
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.fare-badge.sold-out { color: var(--text-light); }
+
+@media (max-width: 640px) {
+  .fare-classes { grid-template-columns: 1fr; }
+  .fare-class { min-height: 0; flex-direction: row; justify-content: space-between; padding: 1rem; }
+}
+
+/* ===== Trang đăng nhập / đăng ký (view riêng) ===== */
+.auth-page {
+  display: flex;
+  justify-content: center;
+  padding: 1rem 0 2rem;
+}
+.auth-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  padding: 1.6rem 1.6rem 1.5rem;
+  animation: pop 0.18s ease-out;
+}
+.auth-back {
+  width: auto;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.86rem;
+  margin-bottom: 0.9rem;
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--primary-dark);
+  margin-bottom: 1rem;
+}
+.auth-brand svg {
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  border-radius: 12px;
+  padding: 6px;
+  color: var(--primary);
+}
+.auth-hint-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  color: var(--primary-dark);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.8rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+  margin-bottom: 1rem;
+}
+.auth-tabs {
+  display: flex;
+  gap: 0.3rem;
+  background: var(--bg-color);
+  border-radius: var(--radius-sm);
+  padding: 0.3rem;
+  margin-bottom: 1.1rem;
+}
+.auth-tab {
+  flex: 1;
+  padding: 0.55rem;
+  border: none;
+  background: none;
+  border-radius: 9px;
+  font-weight: 700;
+  color: var(--text-light);
+  cursor: pointer;
+}
+.auth-tab.active {
+  background: #fff;
+  color: var(--primary);
+  box-shadow: 0 1px 4px rgba(16, 24, 40, 0.12);
+}
+.auth-form .form-group { margin-bottom: 0.85rem; }
+
+/* ===== Giỏ vé ===== */
+.cart-items { display: flex; flex-direction: column; gap: 1rem; }
+.cart-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1rem 1.1rem;
+  background: #fff;
+}
+.cart-item-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.7rem;
+}
+.cart-class {
+  font-weight: 700;
+  color: var(--primary-dark);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+.cart-pax {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--text-light);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.cart-remove {
+  margin-left: auto;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text-light);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.cart-remove:hover { color: var(--danger); border-color: #fda29b; background: #fee4e2; }
+.cart-leg {
+  border-top: 1px dashed var(--border);
+  padding: 0.6rem 0;
+}
+.cart-leg-route {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 1.02rem;
+  flex-wrap: wrap;
+}
+.cart-flightno { color: var(--text-light); font-weight: 600; font-size: 0.88rem; }
+.cart-leg-label {
+  margin-left: auto;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+}
+.cart-leg-time { color: var(--text-light); font-size: 0.88rem; margin-top: 0.2rem; }
+.cart-pax-list { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.6rem 0 0.2rem; }
+.cart-pax-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: var(--bg-color);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.18rem 0.6rem;
+  font-size: 0.8rem;
+  color: var(--text-dark);
+}
+.cart-item-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  color: var(--text-light);
+}
+.cart-item-total strong { color: var(--text-dark); font-size: 1.05rem; }
+
+/* ===== Vé của tôi ===== */
+.myticket-list { display: flex; flex-direction: column; gap: 1rem; }
+.myticket {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  transition: box-shadow 0.15s;
+}
+.myticket:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.09); }
+.myticket.cancelled { opacity: 0.55; }
+.myticket-pnr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 110px;
+  padding: 1rem 0.85rem;
+  background: var(--primary-soft);
+  border-right: 2px dashed var(--primary-border);
+}
+.myticket-pnr .label { font-size: 0.68rem; color: var(--text-light); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.myticket-pnr .pnr { font-family: ui-monospace, monospace; font-weight: 800; color: var(--primary-dark); font-size: 1rem; letter-spacing: 0.04em; }
+.myticket-airline-badge {
+  margin-top: 0.25rem;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  letter-spacing: 0.04em;
+}
+.myticket-body { flex: 1; padding: 0.85rem 1.1rem; display: flex; flex-direction: column; gap: 0.55rem; justify-content: center; }
+.myticket-times-row { display: flex; align-items: center; gap: 0.75rem; }
+.myticket-time-block { display: flex; flex-direction: column; align-items: center; }
+.myticket-bigtime { font-size: 1.45rem; font-weight: 800; color: var(--text-dark); line-height: 1.1; }
+.myticket-ap { font-size: 0.78rem; font-weight: 700; color: var(--text-light); letter-spacing: 0.05em; margin-top: 0.1rem; }
+.myticket-mid {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+.myticket-flightno { font-size: 0.78rem; font-weight: 700; color: var(--primary); }
+.myticket-track { position: relative; width: 100%; display: flex; align-items: center; }
+.myticket-track-line {
+  flex: 1;
+  height: 2px;
+  background: linear-gradient(90deg, var(--primary-border) 70%, transparent);
+}
+.myticket-plane-icon { color: var(--primary); margin-left: 2px; flex-shrink: 0; }
+.myticket-class-chip {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+  border: 1px solid var(--primary-border);
+  white-space: nowrap;
+}
+.myticket-info-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.myticket-info-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--text-light);
+  background: var(--bg-alt, #f7f8fa);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.15rem 0.5rem;
+  white-space: nowrap;
+}
+.myticket-info-chip.muted { opacity: 0.7; }
+.myticket-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.9rem 1.1rem;
+  border-left: 1px solid var(--border);
+  min-width: 155px;
+}
+.myticket-price { font-weight: 800; font-size: 1.15rem; color: var(--text-dark); }
+.ticket-status {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+}
+.ticket-status.ok { background: var(--success-soft); color: var(--success); }
+.ticket-status.bad { background: #fee4e2; color: var(--danger); }
+.btn-cancel-ticket {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid #fda29b;
+  background: #fff;
+  color: var(--danger);
+  border-radius: 8px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-cancel-ticket:hover:not(:disabled) { background: #fee4e2; }
+.btn-cancel-ticket:disabled { opacity: 0.5; cursor: not-allowed; }
+
+@media (max-width: 640px) {
+  .topbar { position: static; padding: 0 1rem 0.8rem; justify-content: center; flex-wrap: wrap; gap: 0.5rem; }
+  .myticket { flex-direction: column; }
+  .myticket-pnr { flex-direction: row; min-width: 0; border-right: none; border-bottom: 2px dashed var(--primary-border); }
+  .myticket-right { align-items: flex-start; border-left: none; border-top: 1px solid var(--border); }
+  .myticket-bigtime { font-size: 1.15rem; }
+  .myticket-info-row { gap: 0.3rem; }
 }

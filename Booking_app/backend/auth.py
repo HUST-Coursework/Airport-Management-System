@@ -46,15 +46,20 @@ def _unb64(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
-def create_token(username: str) -> str:
+def create_token(subject: str, kind: str = "admin") -> str:
+    """Token ký HMAC cho một chủ thể (admin/customer).
+
+    payload = "kind|subject|expiry" — dùng '|' làm dấu phân tách nên token của
+    quản trị (kind=admin) và khách hàng (kind=customer) không thể dùng lẫn nhau.
+    """
     expiry = int(time.time()) + TOKEN_TTL
-    payload = f"{username}:{expiry}".encode()
+    payload = f"{kind}|{subject}|{expiry}".encode()
     signature = hmac.new(SECRET_KEY.encode(), payload, hashlib.sha256).digest()
     return f"{_b64(payload)}.{_b64(signature)}"
 
 
-def verify_token(token: str) -> str | None:
-    """Trả về username nếu token hợp lệ & chưa hết hạn, ngược lại None."""
+def verify_token(token: str, kind: str = "admin") -> str | None:
+    """Trả về subject nếu token hợp lệ, đúng loại (kind) & chưa hết hạn, ngược lại None."""
     try:
         payload_b64, sig_b64 = token.split(".")
         payload = _unb64(payload_b64)
@@ -62,9 +67,11 @@ def verify_token(token: str) -> str | None:
         expected = hmac.new(SECRET_KEY.encode(), payload, hashlib.sha256).digest()
         if not hmac.compare_digest(signature, expected):
             return None
-        username, expiry = payload.decode().rsplit(":", 1)
+        tok_kind, subject, expiry = payload.decode().split("|")
+        if tok_kind != kind:
+            return None
         if int(expiry) < time.time():
             return None
-        return username
+        return subject
     except Exception:
         return None

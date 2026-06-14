@@ -70,6 +70,90 @@
   gap: 0.4rem;
 }
 
+/* ===== Thanh lọc (filter bar) — chuyên nghiệp, không nhảy dòng ===== */
+.filterbar {
+  background: #fbfcfe;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.9rem;
+}
+.filterbar-top {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.filterbar-top .search-box.grow {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  background: #fff;
+}
+.filterbar-top .search-box.grow input { flex: 1; min-width: 0; }
+
+.filterbar-fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+.fld { display: flex; flex-direction: column; gap: 0.3rem; }
+.fld > label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-light);
+  padding-left: 0.15rem;
+}
+.fld .form-control.sm {
+  height: 40px;
+  min-width: 170px;
+  margin: 0;
+}
+.fld .chip { height: 40px; }
+
+/* Cụm Đi → Đến liền mạch, không bị tách */
+.route-fld { flex: 0 1 auto; }
+.route-pair {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.route-pair .form-control.sm {
+  border: none;
+  border-radius: 0;
+  min-width: 160px;
+  height: 38px;
+  background: transparent;
+}
+.route-pair .form-control.sm:focus { box-shadow: none; outline: none; }
+.route-arrow { color: var(--text-light); flex: none; }
+
+.btn-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 40px;
+  padding: 0 0.85rem;
+  border: 1px solid var(--border);
+  background: #fff;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-light);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.btn-reset:hover { color: var(--danger); border-color: #fda29b; background: #fee4e2; }
+
 /* ===== Bảng ===== */
 .table-wrap {
   overflow-x: auto;
@@ -251,6 +335,17 @@
   color: var(--text-light);
 }
 .search-box input { border: none; outline: none; font-size: 0.9rem; min-width: 180px; }
+.search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  color: var(--text-light);
+  cursor: pointer;
+  padding: 0;
+}
+.search-clear:hover { color: var(--danger); }
 
 .muted { color: var(--text-light); }
 
@@ -298,7 +393,12 @@
 .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .page-ellipsis { padding: 0 0.2rem; color: var(--text-light); }
 
-/* ===== Đăng nhập ===== */
+/* ===== Đăng nhập (popup) ===== */
+.login-overlay { align-items: center; }
+.login-modal { max-width: 420px; }
+.login-modal .login-icon { margin-bottom: 0.8rem; }
+.login-modal form { margin-top: 1rem; }
+
 .login-card {
   max-width: 420px;
   margin: 0 auto;

@@ -67,15 +67,29 @@ class QuanTriVien(Base):
     Vai_tro = Column(String(50), default="Quản trị viên")
     Ngay_tao = Column(DateTime, default=datetime.utcnow)
 
+class KhachHang(Base):
+    """Tài khoản khách hàng (đăng nhập để đặt vé & quản lý vé của mình)."""
+    __tablename__ = "KHACH_HANG"
+    ID_Khach_Hang = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    Email = Column(String(120), nullable=False, unique=True, index=True)
+    Mat_khau_hash = Column(String(255), nullable=False)
+    Ho_ten = Column(String(100), nullable=False)
+    So_dien_thoai = Column(String(20))
+    Ngay_tao = Column(DateTime, default=datetime.utcnow)
+
+    ves = relationship("VeMayBay", back_populates="khach_hang")
+
 class VeMayBay(Base):
     __tablename__ = "VE_MAY_BAY"
     Ma_ve = Column(String(20), primary_key=True, index=True)
     ID_Hanh_Khach = Column(Integer, ForeignKey("HANH_KHACH.ID_Hanh_Khach"), nullable=False)
     ID_Chuyen_Bay = Column(Integer, ForeignKey("CHUYEN_BAY.ID_Chuyen_Bay"), nullable=False)
+    ID_Khach_Hang = Column(Integer, ForeignKey("KHACH_HANG.ID_Khach_Hang"), nullable=True)
     Gia_ve = Column(DECIMAL(10, 2), nullable=False)
     Hang_ghe = Column(String(50), nullable=False)
     Ngay_dat = Column(DateTime, default=datetime.utcnow)
     Trang_thai = Column(String(50), default="Đã thanh toán")
-    
+
     hanh_khach = relationship("HanhKhach", back_populates="ves")
     chuyen_bay = relationship("ChuyenBay", back_populates="ve_may_bays")
+    khach_hang = relationship("KhachHang", back_populates="ves")

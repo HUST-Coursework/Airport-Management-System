@@ -54,6 +54,53 @@ class FlightFares(BaseModel):
     Fares: List[FareOption]
 
 
+# =====================================================================
+# TÀI KHOẢN KHÁCH HÀNG (đăng nhập, giỏ vé, quản lý vé)
+# =====================================================================
+class CustomerRegister(BaseModel):
+    Email: str = Field(min_length=3, max_length=120)
+    Mat_khau: str = Field(min_length=6, max_length=128)
+    Ho_ten: str = Field(min_length=1, max_length=100)
+    So_dien_thoai: Optional[str] = None
+
+
+class CustomerLogin(BaseModel):
+    Email: str = Field(min_length=3)
+    Mat_khau: str = Field(min_length=1)
+
+
+class CustomerOut(BaseModel):
+    ID_Khach_Hang: int
+    Email: str
+    Ho_ten: str
+    So_dien_thoai: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CustomerAuthResponse(BaseModel):
+    token: str
+    Khach_hang: CustomerOut
+
+
+# ----- "Vé của tôi": một vé trong lịch sử đặt của khách -----
+class MyTicket(BaseModel):
+    Ma_ve: str
+    Ho_ten: str                       # tên hành khách trên vé
+    So_hieu_chuyen_bay: Optional[str] = None
+    Ma_SB_di: str
+    Ma_SB_den: str
+    Gio_di: datetime
+    Gio_den: datetime
+    Ten_hang: Optional[str] = None
+    Hang_ghe: str
+    Gia_ve: float
+    Ngay_dat: datetime
+    Trang_thai: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 # ----- Bước 3 & 4: Đặt vé -----
 class PassengerInfo(BaseModel):
     Ho_ten: str = Field(min_length=1)

@@ -1,15 +1,46 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import axios from 'axios';
 import './App.css';
 import {
   PlaneTakeoff, PlaneLanding, Plane, Users, Calendar, CheckCircle, Check,
   ArrowRight, ArrowLeftRight, Luggage, ChevronDown, ChevronUp, Info,
   SearchX, ShieldCheck, CreditCard, UserRound, ChevronLeft, ChevronRight,
-  ShoppingCart, X, Clock
+  Clock, X, ShoppingCart, LogIn, LogOut, Ticket as TicketIcon, Trash2,
+  Mail, Home, XCircle, KeyRound, Phone,
 } from 'lucide-react';
 import { format, addDays, parseISO } from 'date-fns';
 
 const API_BASE = 'http://localhost:8000/api';
+
+// ===== Xác thực khách hàng: axios riêng tự gắn token + tự đăng xuất khi 401 =====
+const CUST_TOKEN_KEY = 'vnair_customer_token';
+const CUST_USER_KEY = 'vnair_customer';
+const CART_KEY = 'vnair_cart';
+
+const customerApi = axios.create();
+customerApi.interceptors.request.use(cfg => {
+  const t = localStorage.getItem(CUST_TOKEN_KEY);
+  if (t) cfg.headers.Authorization = `Bearer ${t}`;
+  return cfg;
+});
+customerApi.interceptors.response.use(
+  res => res,
+  err => {
+    const url = err.config?.url || '';
+    const isAuth = url.endsWith('/login') || url.endsWith('/register');
+    if (err.response?.status === 401 && !isAuth && localStorage.getItem(CUST_TOKEN_KEY)) {
+      localStorage.removeItem(CUST_TOKEN_KEY);
+      localStorage.removeItem(CUST_USER_KEY);
+      window.dispatchEvent(new Event('customer-unauthorized'));
+    }
+    return Promise.reject(err);
+  },
+);
+
+const apiError = (err: unknown, fallback: string) => {
+  const e = err as { response?: { data?: { detail?: string } } };
+  return e.response?.data?.detail || fallback;
+};
 
 // ===== Types (khớp với schemas.py của backend) =====
 interface Airport {
@@ -55,6 +86,41 @@ interface BookingResult {
   Trang_thai: string;
   Tong_tien: number;
   Ve: Ticket[];
+}
+
+// Tài khoản khách hàng
+interface Customer {
+  ID_Khach_Hang: number;
+  Email: string;
+  Ho_ten: string;
+  So_dien_thoai: string | null;
+}
+
+// Một hành trình trong giỏ vé (1 chiều: inbound=null; khứ hồi: có inbound)
+interface CartItem {
+  id: string;
+  tripType: 'oneway' | 'roundtrip';
+  passengers: number;
+  Hang_ghe: string;
+  outbound: Flight;          // Gia_ve = giá/khách theo hạng đã chọn
+  inbound: Flight | null;
+  Hanh_khach: PassengerForm[];
+}
+
+// Vé trong "Vé của tôi"
+interface MyTicket {
+  Ma_ve: string;
+  Ho_ten: string;
+  So_hieu_chuyen_bay: string | null;
+  Ma_SB_di: string;
+  Ma_SB_den: string;
+  Gio_di: string;
+  Gio_den: string;
+  Ten_hang: string | null;
+  Hang_ghe: string;
+  Gia_ve: number;
+  Ngay_dat: string;
+  Trang_thai: string;
 }
 
 // Hạng ghế & giá theo chuyến (khớp endpoint /flights/{id}/fares)
@@ -118,11 +184,22 @@ const VN_DOW = ['CN', 'Th2', 'Th3', 'Th4', 'Th5', 'Th6', 'Th7'];
 const weekStartFor = (dateStr: string) =>
   format(addDays(parseISO(dateStr), -3), 'yyyy-MM-dd');
 
-const STEPS = ['Tìm chuyến bay', 'Chọn chuyến', 'Thông tin', 'Thanh toán'];
+const STEPS = ['Tìm chuyến bay', 'Chọn chuyến', 'Thông tin hành khách'];
 
 const emptyPassenger = (): PassengerForm => ({
   Ho_ten: '', So_giay_to: '', Ngay_sinh: '', Quoc_tich: 'Việt Nam', So_dien_thoai: ''
 });
+
+// Tổng tiền một hành trình trong giỏ (cả hành trình × số khách)
+const itemTotal = (it: CartItem) =>
+  (it.outbound.Gia_ve + (it.inbound?.Gia_ve ?? 0)) * it.passengers;
+const cartTotal = (cart: CartItem[]) => cart.reduce((s, it) => s + itemTotal(it), 0);
+
+const loadCart = (): CartItem[] => {
+  try { return JSON.parse(localStorage.getItem(CART_KEY) || '[]'); }
+  catch { return []; }
+};
+const saveCart = (cart: CartItem[]) => localStorage.setItem(CART_KEY, JSON.stringify(cart));
 
 const formatMoney = (amount: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
@@ -276,6 +353,7 @@ function FareModal({ flight, onClose, onPick }: {
               <div className="fare-mid">
                 <span className="direct-pill">Bay thẳng</span>
                 <div className="fare-track" />
+                <div className="fare-dur-inline"><Clock size={13} /> {formatDuration(flight.Thoi_gian_bay_phut)}</div>
               </div>
               <div className="fare-tb">
                 <div className="fare-time">{format(new Date(flight.Gio_den), 'HH:mm')}</div>
@@ -283,7 +361,6 @@ function FareModal({ flight, onClose, onPick }: {
               </div>
             </div>
             <div className="fare-flight-meta">
-              <div><Clock size={15} /> Thời gian bay {formatDuration(flight.Thoi_gian_bay_phut)}</div>
               <div>
                 <span className="airline-badge" style={{ background: airlineColor(flight.Ma_hang) }}>{flight.Ma_hang}</span>
                 {flight.Ma_hang}{flight.So_hieu_chuyen_bay} · Khai thác bởi {flight.Ten_hang}
@@ -325,6 +402,193 @@ function FareModal({ flight, onClose, onPick }: {
   );
 }
 
+// ===== Modal Đăng nhập / Đăng ký khách hàng =====
+function AuthView({ onBack, onAuthed, hint }: {
+  onBack: () => void;
+  onAuthed: (c: Customer) => void;
+  hint?: string;
+}) {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [form, setForm] = useState({ Email: '', Mat_khau: '', Ho_ten: '', So_dien_thoai: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(''); setLoading(true);
+    try {
+      const path = mode === 'login' ? '/customer/login' : '/customer/register';
+      const body = mode === 'login'
+        ? { Email: form.Email, Mat_khau: form.Mat_khau }
+        : form;
+      const res = await customerApi.post(API_BASE + path, body);
+      localStorage.setItem(CUST_TOKEN_KEY, res.data.token);
+      localStorage.setItem(CUST_USER_KEY, JSON.stringify(res.data.Khach_hang));
+      onAuthed(res.data.Khach_hang);
+    } catch (err) {
+      setError(apiError(err, mode === 'login' ? 'Đăng nhập thất bại' : 'Đăng ký thất bại'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="auth-page">
+      <div className="auth-card card">
+        <button className="btn btn-secondary auth-back" onClick={onBack}>
+          <ChevronLeft size={16} /> Quay lại
+        </button>
+        <div className="auth-brand"><Plane size={26} /> VNAir Booking</div>
+        {hint && <div className="auth-hint-banner"><Info size={15} /> {hint}</div>}
+        <div className="auth-tabs">
+          <button className={mode === 'login' ? 'auth-tab active' : 'auth-tab'}
+            onClick={() => { setMode('login'); setError(''); }}>Đăng nhập</button>
+          <button className={mode === 'register' ? 'auth-tab active' : 'auth-tab'}
+            onClick={() => { setMode('register'); setError(''); }}>Đăng ký</button>
+        </div>
+        <form onSubmit={submit} className="auth-form">
+          {error && <div className="error-message">{error}</div>}
+          {mode === 'register' && (
+            <div className="form-group">
+              <label><UserRound size={15} /> Họ và tên</label>
+              <input className="form-control" required value={form.Ho_ten}
+                onChange={e => set('Ho_ten', e.target.value)} placeholder="VD: Nguyễn Văn A" />
+            </div>
+          )}
+          <div className="form-group">
+            <label><Mail size={15} /> Email</label>
+            <input type="email" className="form-control" required value={form.Email}
+              onChange={e => set('Email', e.target.value)} placeholder="email@vidu.com" autoFocus />
+          </div>
+          {mode === 'register' && (
+            <div className="form-group">
+              <label><Phone size={15} /> Số điện thoại</label>
+              <input className="form-control" value={form.So_dien_thoai}
+                onChange={e => set('So_dien_thoai', e.target.value)} placeholder="(tuỳ chọn)" />
+            </div>
+          )}
+          <div className="form-group">
+            <label><KeyRound size={15} /> Mật khẩu</label>
+            <input type="password" className="form-control" required minLength={mode === 'register' ? 6 : 1}
+              value={form.Mat_khau} onChange={e => set('Mat_khau', e.target.value)}
+              placeholder={mode === 'register' ? 'Tối thiểu 6 ký tự' : '••••••••'} />
+          </div>
+          <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
+            {loading ? <><span className="spinner" /> Đang xử lý...</>
+              : mode === 'login' ? <><LogIn size={16} /> Đăng nhập</> : <><Check size={16} /> Tạo tài khoản</>}
+          </button>
+        </form>
+        <p className="hint" style={{ marginTop: '0.8rem' }}>
+          <Info size={14} /> {mode === 'login'
+            ? 'Chưa có tài khoản? Bấm "Đăng ký" ở trên.'
+            : 'Đăng ký để lưu và quản lý vé đã đặt.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ===== "Vé của tôi": xem & huỷ vé đã đặt =====
+function TicketsView({ onBack }: { onBack: () => void }) {
+  const [tickets, setTickets] = useState<MyTicket[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+
+  const reload = useCallback(() => {
+    customerApi.get<MyTicket[]>(API_BASE + '/customer/me/tickets')
+      .then(r => setTickets(r.data))
+      .catch(err => setError(apiError(err, 'Không tải được danh sách vé.')));
+  }, []);
+  useEffect(() => { reload(); }, [reload]);
+
+  const isCancelled = (s: string) => s.startsWith('Đã hủy') || s.startsWith('Đã huỷ');
+
+  const cancel = async (t: MyTicket) => {
+    if (!window.confirm(`Huỷ vé ${t.Ma_ve} (${t.Ma_SB_di} → ${t.Ma_SB_den})?`)) return;
+    setBusy(t.Ma_ve); setError('');
+    try {
+      await customerApi.patch(`${API_BASE}/customer/me/tickets/${t.Ma_ve}/cancel`);
+      reload();
+    } catch (err) {
+      setError(apiError(err, 'Huỷ vé thất bại'));
+    } finally { setBusy(''); }
+  };
+
+  return (
+    <div className="card">
+      <div className="results-header">
+        <button className="btn btn-secondary" onClick={onBack}>← Về trang đặt vé</button>
+        <h2 className="leg-title"><TicketIcon size={22} style={{ verticalAlign: '-4px' }} /> Vé của tôi</h2>
+      </div>
+      {error && <div className="error-message">{error}</div>}
+      {!tickets ? (
+        <div className="muted" style={{ padding: '1rem' }}><span className="spinner" /> Đang tải...</div>
+      ) : tickets.length === 0 ? (
+        <div className="empty-state"><TicketIcon size={40} />
+          <div>Bạn chưa có vé nào. Hãy đặt vé để xem ở đây.</div>
+        </div>
+      ) : (
+        <div className="myticket-list">
+          {tickets.map(t => {
+            const airlineCode = t.So_hieu_chuyen_bay?.replace(/\d/g, '') || '';
+            return (
+            <div key={t.Ma_ve} className={'myticket' + (isCancelled(t.Trang_thai) ? ' cancelled' : '')}>
+              <div className="myticket-pnr">
+                <span className="label">PNR</span>
+                <span className="pnr">{t.Ma_ve}</span>
+                {airlineCode && (
+                  <span className="myticket-airline-badge" style={{ background: airlineColor(airlineCode) }}>
+                    {airlineCode}
+                  </span>
+                )}
+              </div>
+              <div className="myticket-body">
+                <div className="myticket-times-row">
+                  <div className="myticket-time-block">
+                    <div className="myticket-bigtime">{format(new Date(t.Gio_di), 'HH:mm')}</div>
+                    <div className="myticket-ap">{t.Ma_SB_di}</div>
+                  </div>
+                  <div className="myticket-mid">
+                    <span className="myticket-flightno">{t.So_hieu_chuyen_bay}</span>
+                    <div className="myticket-track">
+                      <div className="myticket-track-line" />
+                      <Plane size={13} className="myticket-plane-icon" />
+                    </div>
+                    <span className="myticket-class-chip">{t.Hang_ghe}</span>
+                  </div>
+                  <div className="myticket-time-block">
+                    <div className="myticket-bigtime">{format(new Date(t.Gio_den), 'HH:mm')}</div>
+                    <div className="myticket-ap">{t.Ma_SB_den}</div>
+                  </div>
+                </div>
+                <div className="myticket-info-row">
+                  <span className="myticket-info-chip"><Calendar size={12} /> {format(new Date(t.Gio_di), 'EEEE, dd/MM/yyyy')}</span>
+                  <span className="myticket-info-chip"><UserRound size={12} /> {t.Ho_ten}</span>
+                  {t.Ten_hang && <span className="myticket-info-chip">{t.Ten_hang}</span>}
+                  <span className="myticket-info-chip muted">Đặt ngày {format(new Date(t.Ngay_dat), 'dd/MM/yyyy')}</span>
+                </div>
+              </div>
+              <div className="myticket-right">
+                <div className="myticket-price">{formatMoney(t.Gia_ve)}</div>
+                <span className={'ticket-status' + (isCancelled(t.Trang_thai) ? ' bad' : ' ok')}>{t.Trang_thai}</span>
+                {!isCancelled(t.Trang_thai) && (
+                  <button className="btn-cancel-ticket" disabled={busy === t.Ma_ve}
+                    onClick={() => cancel(t)}>
+                    {busy === t.Ma_ve ? <span className="spinner" /> : <><XCircle size={14} /> Huỷ vé</>}
+                  </button>
+                )}
+              </div>
+            </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const today = new Date().toISOString().split('T')[0];
 
@@ -332,7 +596,6 @@ function App() {
   const [airports, setAirports] = useState<Airport[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [cartOpen, setCartOpen] = useState(false);
 
   // ===== Bước 1: Tìm kiếm (KHÔNG còn chọn hạng ghế ở đây) =====
   const [search, setSearch] = useState({
@@ -362,8 +625,45 @@ function App() {
   // ===== Bước 3: Hành khách =====
   const [passengerForms, setPassengerForms] = useState<PassengerForm[]>([emptyPassenger()]);
 
-  // ===== Bước 5: Kết quả đặt vé =====
+  // ===== Kết quả đặt vé (sau khi thanh toán giỏ) =====
   const [bookingResult, setBookingResult] = useState<BookingResult | null>(null);
+
+  // ===== Tài khoản, giỏ vé, điều hướng =====
+  const [view, setView] = useState<'flow' | 'cart' | 'tickets' | 'login'>('flow');
+  const [prevView, setPrevView] = useState<'flow' | 'cart' | 'tickets'>('flow');  // quay lại sau đăng nhập
+  const [customer, setCustomer] = useState<Customer | null>(() => {
+    const raw = localStorage.getItem(CUST_USER_KEY);
+    return localStorage.getItem(CUST_TOKEN_KEY) && raw ? JSON.parse(raw) as Customer : null;
+  });
+  const [pendingCheckout, setPendingCheckout] = useState(false);  // bấm thanh toán khi chưa đăng nhập
+
+  // Mở trang đăng nhập, nhớ view hiện tại để quay lại
+  const openLogin = () => {
+    setPrevView(view === 'login' ? 'flow' : view);
+    setView('login');
+  };
+  const [cart, setCart] = useState<CartItem[]>(() => loadCart());
+  const [notice, setNotice] = useState('');
+
+  // Lưu giỏ vào localStorage mỗi khi thay đổi
+  useEffect(() => { saveCart(cart); }, [cart]);
+
+  // Tự đăng xuất khi token hết hạn (axios interceptor phát sự kiện)
+  useEffect(() => {
+    const onUnauth = () => { setCustomer(null); setError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'); };
+    window.addEventListener('customer-unauthorized', onUnauth);
+    return () => window.removeEventListener('customer-unauthorized', onUnauth);
+  }, []);
+
+  const logout = () => {
+    localStorage.removeItem(CUST_TOKEN_KEY);
+    localStorage.removeItem(CUST_USER_KEY);
+    setCustomer(null);
+    setView('flow');
+    setNotice('Đã đăng xuất.');
+  };
+
+  const flashNotice = (msg: string) => { setNotice(msg); setTimeout(() => setNotice(''), 4000); };
 
   useEffect(() => {
     axios.get<Airport[]>(API_BASE + '/airports')
@@ -423,13 +723,6 @@ function App() {
       return toMin(a.depTime) - toMin(b.depTime);
     });
   }, [currentSchedule, sortBy]);
-
-  // Tự động lùi bước nếu xóa hết chuyến bay trong giỏ
-  useEffect(() => {
-    if (step > 2 && !selectedOutbound) {
-      setStep(2);
-    }
-  }, [selectedOutbound, step]);
 
   // Cột ngày được tô sáng = ngày người dùng đã chọn ở Bước 1
   const highlightDate = leg === 'outbound' ? search.departDate : search.returnDate;
@@ -531,41 +824,76 @@ function App() {
     setStep(3);
   };
 
-  // ===== Bước 3 → 4 =====
+  // ===== Bước 3 → Thêm hành trình vào giỏ vé =====
   const handlePassengerSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedOutbound) return;
     const ids = passengerForms.map(p => p.So_giay_to.trim());
     if (new Set(ids).size !== ids.length) {
       setError('Hai hành khách không được trùng Số giấy tờ (CCCD/Passport)');
       return;
     }
     setError('');
-    setStep(4);
+    const item: CartItem = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      tripType: search.tripType,
+      passengers: search.passengers,
+      Hang_ghe: selectedClass,
+      outbound: selectedOutbound,
+      inbound: selectedReturn,
+      Hanh_khach: passengerForms.map(p => ({ ...p })),
+    };
+    setCart(prev => [...prev, item]);
+    // Đặt lại lựa chọn để có thể tìm & thêm hành trình khác
+    setSelectedOutbound(null);
+    setSelectedReturn(null);
+    setSelectedClass('');
+    setPassengerForms([emptyPassenger()]);
+    setStep(1);
+    setView('cart');
+    flashNotice('Đã thêm hành trình vào giỏ vé.');
   };
 
-  // ===== Bước 4 → 5: Thanh toán (transaction phía backend) =====
-  const handleBooking = async () => {
-    if (!selectedOutbound) return;
+  const removeFromCart = (id: string) => setCart(prev => prev.filter(it => it.id !== id));
+
+  const onAuthed = (c: Customer) => {
+    setCustomer(c);
+    flashNotice(`Xin chào, ${c.Ho_ten}!`);
+    if (pendingCheckout) { setPendingCheckout(false); setView('cart'); cartCheckout(); }
+    else setView(prevView);
+  };
+
+  // ===== Thanh toán toàn bộ giỏ (mỗi hành trình là 1 giao dịch /book) =====
+  const cartCheckout = async () => {
+    if (cart.length === 0) return;
+    if (!customer) { setPendingCheckout(true); setPrevView('cart'); setView('login'); return; }
     setLoading(true);
     setError('');
     try {
-      const res = await axios.post<BookingResult>(API_BASE + '/book', {
-        ID_Chuyen_Bay_di: selectedOutbound.ID_Chuyen_Bay,
-        ID_Chuyen_Bay_ve: selectedReturn?.ID_Chuyen_Bay ?? null,
-        Hang_ghe: selectedClass,
-        Hanh_khach: passengerForms,
-      });
-      setBookingResult(res.data);
+      const allTickets: Ticket[] = [];
+      let total = 0;
+      for (const it of cart) {
+        const res = await customerApi.post<BookingResult>(API_BASE + '/book', {
+          ID_Chuyen_Bay_di: it.outbound.ID_Chuyen_Bay,
+          ID_Chuyen_Bay_ve: it.inbound?.ID_Chuyen_Bay ?? null,
+          Hang_ghe: it.Hang_ghe,
+          Hanh_khach: it.Hanh_khach,
+        });
+        allTickets.push(...res.data.Ve);
+        total += res.data.Tong_tien;
+      }
+      setBookingResult({ Trang_thai: 'Đã thanh toán', Tong_tien: total, Ve: allTickets });
+      setCart([]);
       setStep(5);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Đặt vé thất bại. Giao dịch đã được hoàn tác.');
+      setView('flow');
+    } catch (err) {
+      setError(apiError(err, 'Thanh toán thất bại. Một phần giao dịch có thể chưa hoàn tất — hãy kiểm tra "Vé của tôi".'));
     } finally {
       setLoading(false);
     }
   };
 
-  const totalPrice =
-    ((selectedOutbound?.Gia_ve ?? 0) + (selectedReturn?.Gia_ve ?? 0)) * search.passengers;
+  const totalPrice = cartTotal(cart);
 
   // ===== Một hàng lịch bay: giờ đi/đến + hãng + lưới 7 ngày (mỗi ngày 1 ô) =====
   const renderScheduleRow = (row: ScheduleRow) => (
@@ -624,23 +952,42 @@ function App() {
     </div>
   );
 
+  const cartCount = cart.length;
+
   return (
     <>
       <header className="hero">
-        <button className="cart-btn" onClick={() => setCartOpen(true)} title="Xem giỏ hàng">
-          <ShoppingCart size={22} />
-          {((selectedOutbound ? 1 : 0) + (selectedReturn ? 1 : 0)) > 0 && (
-            <span className="cart-badge">
-              {(selectedOutbound ? 1 : 0) + (selectedReturn ? 1 : 0)}
-            </span>
-          )}
-        </button>
+        <nav className="topbar">
+          <button className="topbar-brand" onClick={() => { setView('flow'); }}>
+            <Home size={16} /> Trang chủ
+          </button>
+          <div className="topbar-actions">
+            <button className={'topbar-btn' + (view === 'cart' ? ' active' : '')} onClick={() => setView('cart')}>
+              <ShoppingCart size={16} /> Giỏ vé
+              {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
+            </button>
+            {customer ? (
+              <>
+                <button className={'topbar-btn' + (view === 'tickets' ? ' active' : '')} onClick={() => setView('tickets')}>
+                  <TicketIcon size={16} /> Vé của tôi
+                </button>
+                <span className="topbar-user"><UserRound size={15} /> {customer.Ho_ten}</span>
+                <button className="topbar-btn" onClick={logout}><LogOut size={16} /> Đăng xuất</button>
+              </>
+            ) : (
+              <button className="topbar-btn primary" onClick={openLogin}>
+                <LogIn size={16} /> Đăng nhập
+              </button>
+            )}
+          </div>
+        </nav>
         <h1><Plane size={30} /> VNAir Booking</h1>
         <p>Đặt vé máy bay nhanh chóng · Kết nối trực tiếp MySQL</p>
       </header>
 
       <div className="app-container">
-        {step < 5 && (
+        {notice && <div className="success-message">{notice}</div>}
+        {view === 'flow' && step < 5 && (
           <div className="stepper">
             {STEPS.map((label, i) => {
               const n = i + 1;
@@ -659,118 +1006,13 @@ function App() {
 
         {error && <div className="error-message">{error}</div>}
 
-        {/* ============ Giỏ hàng (Cart Drawer) ============ */}
-        {cartOpen && (
-          <div className="drawer-overlay" onMouseDown={() => setCartOpen(false)}>
-            <div className="drawer" onMouseDown={e => e.stopPropagation()}>
-              <div className="drawer-head">
-                <h3><ShoppingCart size={22} /> Giỏ hàng chuyến bay</h3>
-                <button style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-light)' }} onClick={() => setCartOpen(false)}>
-                  <X size={24} />
-                </button>
-              </div>
-              <div className="drawer-body">
-                {!selectedOutbound && !selectedReturn ? (
-                  <div className="empty-state">
-                    <ShoppingCart size={48} style={{ opacity: 0.3, marginBottom: '1rem' }} />
-                    <h3 style={{ margin: '0 0 0.5rem' }}>Giỏ hàng trống</h3>
-                    <p>Bạn chưa chọn chuyến bay nào.</p>
-                    <button className="btn btn-primary" style={{ marginTop: '1rem' }} onClick={() => setCartOpen(false)}>
-                      Bắt đầu tìm kiếm
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    {selectedOutbound && (
-                      <div className="flight-card" style={{ flexDirection: 'column', borderRadius: '12px', padding: '1.2rem', gap: '0.8rem', border: '1.5px solid var(--primary-border)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span className="direct-pill">Chiều đi</span>
-                          <button style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 0 }} onClick={() => { setSelectedOutbound(null); if (leg === 'return') setLeg('outbound'); }} title="Xóa khỏi giỏ hàng">
-                            <X size={18} />
-                          </button>
-                        </div>
-                        <div style={{ fontWeight: 'bold', fontSize: '1.05rem' }}>
-                          {airportCity(selectedOutbound.Ma_SB_di)} <ArrowRight size={14} style={{ margin: '0 0.3rem' }} /> {airportCity(selectedOutbound.Ma_SB_den)}
-                        </div>
-                        <div style={{ color: 'var(--text-light)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <Calendar size={14} /> {format(new Date(selectedOutbound.Gio_di), 'HH:mm - dd/MM/yyyy')}
-                        </div>
-                        <div style={{ color: 'var(--text-light)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <PlaneTakeoff size={14} /> {selectedOutbound.Ten_hang} ({selectedOutbound.So_hieu_chuyen_bay})
-                        </div>
-                        <div style={{ marginTop: '0.5rem', textAlign: 'right', fontWeight: '800', color: 'var(--primary)', fontSize: '1.1rem' }}>
-                          {formatMoney(selectedOutbound.Gia_ve)}
-                          <span style={{ fontSize: '0.8rem', color: 'var(--text-light)', fontWeight: 'normal' }}> / khách</span>
-                        </div>
-                      </div>
-                    )}
-
-                    {selectedReturn && (
-                      <div className="flight-card" style={{ flexDirection: 'column', borderRadius: '12px', padding: '1.2rem', gap: '0.8rem', border: '1.5px solid var(--primary-border)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span className="direct-pill" style={{ background: 'var(--primary-soft)', color: 'var(--primary-dark)' }}>Chiều về</span>
-                          <button style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 0 }} onClick={() => setSelectedReturn(null)} title="Xóa khỏi giỏ hàng">
-                            <X size={18} />
-                          </button>
-                        </div>
-                        <div style={{ fontWeight: 'bold', fontSize: '1.05rem' }}>
-                          {airportCity(selectedReturn.Ma_SB_di)} <ArrowRight size={14} style={{ margin: '0 0.3rem' }} /> {airportCity(selectedReturn.Ma_SB_den)}
-                        </div>
-                        <div style={{ color: 'var(--text-light)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <Calendar size={14} /> {format(new Date(selectedReturn.Gio_di), 'HH:mm - dd/MM/yyyy')}
-                        </div>
-                        <div style={{ color: 'var(--text-light)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <PlaneTakeoff size={14} /> {selectedReturn.Ten_hang} ({selectedReturn.So_hieu_chuyen_bay})
-                        </div>
-                        <div style={{ marginTop: '0.5rem', textAlign: 'right', fontWeight: '800', color: 'var(--primary)', fontSize: '1.1rem' }}>
-                          {formatMoney(selectedReturn.Gia_ve)}
-                          <span style={{ fontSize: '0.8rem', color: 'var(--text-light)', fontWeight: 'normal' }}> / khách</span>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-              
-              {(selectedOutbound || selectedReturn) && (
-                <div className="drawer-footer">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.95rem' }}>
-                    <span style={{ color: 'var(--text-light)' }}>Hành khách:</span>
-                    <strong>{search.passengers} người</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.2rem', fontSize: '0.95rem' }}>
-                    <span style={{ color: 'var(--text-light)' }}>Hạng ghế:</span>
-                    <strong>{selectedClass || '—'}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-                    <span style={{ fontWeight: '600', fontSize: '1.1rem' }}>Tổng tạm tính:</span>
-                    <span style={{ fontWeight: '800', color: 'var(--primary)', fontSize: '1.4rem' }}>
-                      {formatMoney(totalPrice)}
-                    </span>
-                  </div>
-                  <button 
-                    className="btn btn-primary" 
-                    style={{ width: '100%', padding: '1rem' }} 
-                    onClick={() => { 
-                      setCartOpen(false); 
-                      if (step < 3) setStep(3); 
-                    }}
-                  >
-                    Tiếp tục thủ tục <ArrowRight size={18} />
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* ============ Thẻ chọn hạng ghế (mở khi bấm 1 ngày) ============ */}
         {fareFlight && (
           <FareModal flight={fareFlight} onClose={() => setFareFlight(null)} onPick={selectFlight} />
         )}
 
         {/* ============ Bước 1: Tìm kiếm ============ */}
-        {step === 1 && (
+        {view === 'flow' && step === 1 && (
           <div className="card">
             <h2>Tìm kiếm chuyến bay</h2>
             <div className="trip-type">
@@ -870,7 +1112,7 @@ function App() {
         )}
 
         {/* ============ Bước 2: Tra cứu lịch bay (timetable theo tuần) ============ */}
-        {step === 2 && (
+        {view === 'flow' && step === 2 && (
           <div className="schedule-view card">
             <div className="results-header">
               <button
@@ -974,7 +1216,7 @@ function App() {
         )}
 
         {/* ============ Bước 3: Thông tin hành khách ============ */}
-        {step === 3 && (
+        {view === 'flow' && step === 3 && (
           <div className="card">
             <h2>Thông tin hành khách ({passengerForms.length})</h2>
             <form onSubmit={handlePassengerSubmit}>
@@ -1034,83 +1276,110 @@ function App() {
               ))}
               <div className="row" style={{ marginTop: '1rem' }}>
                 <button type="button" className="btn btn-secondary col" onClick={() => setStep(2)}>Quay lại</button>
-                <button type="submit" className="btn btn-primary col">Tiếp tục <ArrowRight size={16} /></button>
+                <button type="submit" className="btn btn-primary col"><ShoppingCart size={16} /> Thêm vào giỏ vé</button>
               </div>
             </form>
           </div>
         )}
 
-        {/* ============ Bước 4: Xác nhận & Thanh toán (2 cột) ============ */}
-        {step === 4 && selectedOutbound && (
-          <div className="checkout-grid">
-            <div className="card">
-              <h2>Xác nhận thông tin</h2>
-
-              <h3 className="section-title"><Plane size={17} /> Chuyến bay</h3>
-              {[{ label: 'Chiều đi', f: selectedOutbound },
-                ...(selectedReturn ? [{ label: 'Chiều về', f: selectedReturn }] : [])
-              ].map(({ label, f }) => (
-                <div key={f.ID_Chuyen_Bay}>
-                  <div className="summary-item">
-                    <span>
-                      <strong>{label}:</strong> {f.Ten_hang} ({f.Ma_hang}{f.So_hieu_chuyen_bay}) — {f.Model}
-                    </span>
-                    <span>{format(new Date(f.Gio_di), 'dd/MM/yyyy')}</span>
-                  </div>
-                  <div className="summary-item">
-                    <span>{airportLabel(f.Ma_SB_di)} <ArrowRight size={12} /> {airportLabel(f.Ma_SB_den)}</span>
-                    <span>
-                      {format(new Date(f.Gio_di), 'HH:mm')} - {format(new Date(f.Gio_den), 'HH:mm')}
-                      {' '}({formatDuration(f.Thoi_gian_bay_phut)})
-                    </span>
-                  </div>
-                </div>
-              ))}
-
-              <h3 className="section-title"><UserRound size={17} /> Hành khách ({passengerForms.length}) — {selectedClass}</h3>
-              {passengerForms.map((p, i) => (
-                <div className="summary-item" key={i}>
-                  <span><strong>{p.Ho_ten}</strong></span>
-                  <span>Giấy tờ: {p.So_giay_to} — SĐT: {p.So_dien_thoai}</span>
-                </div>
-              ))}
-
-              <div style={{ marginTop: '1.5rem' }}>
-                <button className="btn btn-secondary" onClick={() => setStep(3)}>← Sửa thông tin</button>
-              </div>
+        {/* ============ Giỏ vé (gom nhiều hành trình) ============ */}
+        {view === 'cart' && (
+          <div className="card">
+            <div className="results-header">
+              <button className="btn btn-secondary" onClick={() => { setView('flow'); setStep(1); }}>← Tiếp tục tìm chuyến</button>
+              <h2 className="leg-title"><ShoppingCart size={22} style={{ verticalAlign: '-4px' }} /> Giỏ vé ({cart.length})</h2>
             </div>
 
-            <aside className="card price-card">
-              <h3><CreditCard size={17} style={{ verticalAlign: '-3px' }} /> Chi tiết giá</h3>
-              <div className="summary-item">
-                <span>Chiều đi × {passengerForms.length} khách</span>
-                <span>{formatMoney(selectedOutbound.Gia_ve * passengerForms.length)}</span>
+            {cart.length === 0 ? (
+              <div className="empty-state"><ShoppingCart size={40} />
+                <div>Giỏ vé đang trống. Hãy tìm chuyến bay và thêm hành trình vào giỏ.</div>
+                <button className="btn btn-primary" style={{ width: 'auto', marginTop: '1rem' }}
+                  onClick={() => { setView('flow'); setStep(1); }}>Tìm chuyến bay</button>
               </div>
-              {selectedReturn && (
-                <div className="summary-item">
-                  <span>Chiều về × {passengerForms.length} khách</span>
-                  <span>{formatMoney(selectedReturn.Gia_ve * passengerForms.length)}</span>
+            ) : (
+              <div className="checkout-grid">
+                <div className="cart-items">
+                  {cart.map(it => (
+                    <div className="cart-item" key={it.id}>
+                      <div className="cart-item-head">
+                        <span className="cart-class">{it.Hang_ghe}</span>
+                        <span className="cart-pax"><Users size={13} /> {it.passengers} khách</span>
+                        <button className="cart-remove" title="Xoá khỏi giỏ" onClick={() => removeFromCart(it.id)}>
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                      {[{ label: 'Chiều đi', f: it.outbound },
+                        ...(it.inbound ? [{ label: 'Chiều về', f: it.inbound }] : [])
+                      ].map(({ label, f }) => (
+                        <div className="cart-leg" key={f.ID_Chuyen_Bay}>
+                          <div className="cart-leg-route">
+                            <strong>{f.Ma_SB_di}</strong> <ArrowRight size={13} /> <strong>{f.Ma_SB_den}</strong>
+                            <span className="cart-flightno">{f.Ten_hang} {f.Ma_hang}{f.So_hieu_chuyen_bay}</span>
+                            <span className="cart-leg-label">{label}</span>
+                          </div>
+                          <div className="cart-leg-time">
+                            {format(new Date(f.Gio_di), 'HH:mm dd/MM')} – {format(new Date(f.Gio_den), 'HH:mm')}
+                            {' · '}{formatDuration(f.Thoi_gian_bay_phut)} · {formatMoney(f.Gia_ve)}/khách
+                          </div>
+                        </div>
+                      ))}
+                      <div className="cart-pax-list">
+                        {it.Hanh_khach.map((p, i) => (
+                          <span key={i} className="cart-pax-chip"><UserRound size={12} /> {p.Ho_ten || `Khách ${i + 1}`}</span>
+                        ))}
+                      </div>
+                      <div className="cart-item-total">
+                        <span>Tạm tính</span><strong>{formatMoney(itemTotal(it))}</strong>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              )}
-              <div className="summary-item total-line">
-                <span>Tổng tiền</span>
-                <span style={{ color: 'var(--primary)' }}>{formatMoney(totalPrice)}</span>
+
+                <aside className="card price-card">
+                  <h3><CreditCard size={17} style={{ verticalAlign: '-3px' }} /> Thanh toán</h3>
+                  {cart.map(it => (
+                    <div className="summary-item" key={it.id}>
+                      <span>{it.outbound.Ma_SB_di} → {it.outbound.Ma_SB_den}{it.inbound ? ' (khứ hồi)' : ''} × {it.passengers}</span>
+                      <span>{formatMoney(itemTotal(it))}</span>
+                    </div>
+                  ))}
+                  <div className="summary-item total-line">
+                    <span>Tổng cộng</span>
+                    <span style={{ color: 'var(--primary)' }}>{formatMoney(totalPrice)}</span>
+                  </div>
+                  {!customer && (
+                    <p className="hint" style={{ margin: '0.6rem 0' }}>
+                      <Info size={14} /> Bạn cần <strong>đăng nhập</strong> để thanh toán. Vé sẽ được lưu vào tài khoản.
+                    </p>
+                  )}
+                  <button className="btn btn-primary" style={{ marginTop: '0.4rem' }}
+                    onClick={cartCheckout} disabled={loading}>
+                    {loading ? <><span className="spinner" /> Đang xử lý...</>
+                      : customer ? <>Thanh toán tất cả</> : <><LogIn size={16} /> Đăng nhập & thanh toán</>}
+                  </button>
+                  <div className="secure-note">
+                    <ShieldCheck size={14} /> Mỗi hành trình là một Transaction MySQL độc lập
+                  </div>
+                </aside>
               </div>
-              <button
-                className="btn btn-primary" style={{ marginTop: '0.9rem' }}
-                onClick={handleBooking} disabled={loading}
-              >
-                {loading ? <><span className="spinner" /> Đang xử lý...</> : 'Xác nhận Thanh toán'}
-              </button>
-              <div className="secure-note">
-                <ShieldCheck size={14} /> Giao dịch được bảo vệ bằng Transaction MySQL
-              </div>
-            </aside>
+            )}
           </div>
         )}
 
+        {/* ============ Vé của tôi ============ */}
+        {view === 'tickets' && customer && <TicketsView onBack={() => setView('flow')} />}
+
+        {/* ============ Trang đăng nhập / đăng ký (view riêng) ============ */}
+        {view === 'login' && (
+          <AuthView
+            onBack={() => { setPendingCheckout(false); setView(prevView); }}
+            onAuthed={onAuthed}
+            hint={pendingCheckout ? 'Đăng nhập để thanh toán giỏ vé — vé sẽ được lưu vào tài khoản của bạn.' : undefined}
+          />
+        )}
+
         {/* ============ Bước 5: Thành công — vé boarding pass ============ */}
-        {step === 5 && bookingResult && (
+        {view === 'flow' && step === 5 && bookingResult && (
           <div className="card success-head">
             <div className="success-icon">
               <CheckCircle size={42} color="var(--success)" />
@@ -1132,7 +1401,7 @@ function App() {
                       <span className="direct-pill">{t.Chieu}</span>
                     </div>
                     <div className="ticket-name">{t.Ho_ten}</div>
-                    <div className="ticket-meta">{selectedClass} · {formatMoney(t.Gia_ve)}</div>
+                    <div className="ticket-meta">{formatMoney(t.Gia_ve)}</div>
                   </div>
                   <div className="ticket-stub">
                     <span className="label">PNR</span>
@@ -1142,9 +1411,14 @@ function App() {
               ))}
             </div>
 
-            <div style={{ marginTop: '2rem' }}>
-              <button className="btn btn-primary" style={{ width: 'auto' }} onClick={() => window.location.reload()}>
+            <div style={{ marginTop: '2rem', display: 'flex', gap: '0.6rem', justifyContent: 'center' }}>
+              <button className="btn btn-primary" style={{ width: 'auto' }}
+                onClick={() => { setBookingResult(null); setStep(1); setView('flow'); }}>
                 Đặt vé mới
+              </button>
+              <button className="btn btn-secondary" style={{ width: 'auto' }}
+                onClick={() => { setBookingResult(null); setView('tickets'); }}>
+                <TicketIcon size={16} /> Xem vé của tôi
               </button>
             </div>
           </div>
