@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { format, addDays, parseISO } from 'date-fns';
 
-const API_BASE = 'http://localhost:8000/api';
+const API_BASE = (import.meta.env.VITE_API_BASE as string) || 'http://localhost:8000/api';
 
 // ===== Xác thực khách hàng: axios riêng tự gắn token + tự đăng xuất khi 401 =====
 const CUST_TOKEN_KEY = 'vnair_customer_token';
@@ -71,6 +71,29 @@ interface PassengerForm {
   Ngay_sinh: string;
   Quoc_tich: string;
   So_dien_thoai: string;
+  Ghe_di?: string;          // ghế đã chọn cho chiều đi
+  Ghe_ve?: string;          // ghế đã chọn cho chiều về
+  Hang_di?: string;         // hạng của ghế chiều đi (suy ra từ ghế)
+  Hang_ve?: string;         // hạng của ghế chiều về
+  Tien_di?: number;         // giá vé chiều đi theo hạng ghế đã chọn
+  Tien_ve?: number;         // giá vé chiều về
+}
+
+// Sơ đồ ghế (khớp endpoint /flights/{id}/seatmap)
+interface SeatInfo {
+  ViTriGhe: string;
+  Hang_ghe: string;
+  Hang: number;
+  Cot: string;
+  Gia_ve: number;
+  Con_trong: boolean;
+}
+interface SeatMapData {
+  ID_Chuyen_Bay: number | string;
+  So_hieu_may_bay: string;
+  So_hieu_chuyen_bay: string | null;
+  Cols: string[];
+  Seats: SeatInfo[];
 }
 
 interface Ticket {
@@ -147,9 +170,9 @@ interface FlightFares {
 
 // Cấu hình hiển thị 3 hạng ghế (khớp SEAT_CLASSES & hệ số giá ở backend).
 const SEAT_CLASSES = [
-  { key: 'Phổ thông',          label: 'PHỔ THÔNG',          heSo: 1.0,  theme: 'pho-thong' },
-  { key: 'Phổ thông đặc biệt', label: 'PHỔ THÔNG ĐẶC BIỆT', heSo: 1.68, theme: 'dac-biet' },
-  { key: 'Thương gia',         label: 'THƯƠNG GIA',         heSo: 2.0,  theme: 'thuong-gia' },
+  { key: 'Phổ thông',  label: 'PHỔ THÔNG',  heSo: 1.0, theme: 'pho-thong' },
+  { key: 'Thương gia', label: 'THƯƠNG GIA', heSo: 2.0, theme: 'thuong-gia' },
+  { key: 'Hạng nhất',  label: 'HẠNG NHẤT',  heSo: 2.8, theme: 'hang-nhat' },
 ];
 const LOW_SEAT_THRESHOLD = 9;   // hiện badge "X ghế còn lại" khi còn ít
 
@@ -184,15 +207,21 @@ const VN_DOW = ['CN', 'Th2', 'Th3', 'Th4', 'Th5', 'Th6', 'Th7'];
 const weekStartFor = (dateStr: string) =>
   format(addDays(parseISO(dateStr), -3), 'yyyy-MM-dd');
 
-const STEPS = ['Tìm chuyến bay', 'Chọn chuyến', 'Thông tin hành khách'];
+const STEPS = ['Tìm chuyến bay', 'Chọn chuyến', 'Chọn chỗ ngồi', 'Thông tin hành khách'];
 
 const emptyPassenger = (): PassengerForm => ({
-  Ho_ten: '', So_giay_to: '', Ngay_sinh: '', Quoc_tich: 'Việt Nam', So_dien_thoai: ''
+  Ho_ten: '', So_giay_to: '', Ngay_sinh: '', Quoc_tich: 'Việt Nam', So_dien_thoai: '',
+  Ghe_di: '', Ghe_ve: '', Hang_di: '', Hang_ve: '', Tien_di: 0, Tien_ve: 0
 });
 
-// Tổng tiền một hành trình trong giỏ (cả hành trình × số khách)
+// CSS class theo hạng ghế (tô màu ghế trong sơ đồ)
+const seatClassCss = (hang: string) =>
+  hang === 'Hạng nhất' ? 'cls-hn' : hang === 'Thương gia' ? 'cls-tg' : 'cls-pt';
+
+// Tổng tiền một hành trình trong giỏ = tổng giá ghế của từng hành khách (mỗi
+// khách có thể khác hạng → khác giá), gồm cả chiều về nếu khứ hồi.
 const itemTotal = (it: CartItem) =>
-  (it.outbound.Gia_ve + (it.inbound?.Gia_ve ?? 0)) * it.passengers;
+  it.Hanh_khach.reduce((s, p) => s + (p.Tien_di ?? 0) + (p.Tien_ve ?? 0), 0);
 const cartTotal = (cart: CartItem[]) => cart.reduce((s, it) => s + itemTotal(it), 0);
 
 const loadCart = (): CartItem[] => {
@@ -337,11 +366,22 @@ function FareModal({ flight, onClose, onPick }: {
   }, [flight.ID_Chuyen_Bay]);
 
   const cfgOf = (hang: string) => SEAT_CLASSES.find(c => c.key === hang);
+  const [picked, setPicked] = useState('');   // hạng được bấm để tham khảo (tuỳ chọn)
+
+  // Sang bước chọn ghế: dùng hạng đã bấm (nếu có), else hạng rẻ nhất còn chỗ.
+  const proceed = () => {
+    if (!data) return;
+    const avail = data.Fares.filter(f => f.So_ghe_con_lai > 0);
+    const chosen = data.Fares.find(f => f.Hang_ghe === picked) ?? avail[0] ?? data.Fares[0];
+    if (chosen) onPick(flight, chosen.Hang_ghe, chosen.Gia_ve);
+  };
 
   return (
     <div className="fare-overlay" onMouseDown={onClose}>
       <div className="fare-modal" onMouseDown={e => e.stopPropagation()}>
-        <button className="fare-close" onClick={onClose} title="Đóng"><X size={20} /></button>
+        <div className="fare-topbar">
+          <button className="fare-close" onClick={onClose} title="Đóng"><X size={20} /></button>
+        </div>
         <div className="fare-card">
           {/* Thông tin chuyến bay */}
           <div className="fare-flight">
@@ -369,34 +409,167 @@ function FareModal({ flight, onClose, onPick }: {
             </div>
           </div>
 
-          {/* Các hạng ghế */}
+          <div className="fare-hint">
+            <Info size={14} /> Giá tham khảo theo hạng — bạn sẽ chọn ghế và hạng cụ thể cho từng khách ở bước sau.
+          </div>
+
+          {/* Các hạng ghế (chỉ để tham khảo) */}
           <div className="fare-classes">
             {!data && !error && <div className="fare-loading"><span className="spinner" /> Đang tải giá...</div>}
             {error && <div className="error-message" style={{ margin: '1rem' }}>{error}</div>}
             {data && data.Fares.map(fare => {
               const con = fare.So_ghe_con_lai;
               const hetCho = con <= 0;
+              const isPicked = picked === fare.Hang_ghe;
               return (
                 <button
                   key={fare.Hang_ghe}
-                  className={`fare-class ${cfgOf(fare.Hang_ghe)?.theme ?? ''}` + (hetCho ? ' het-cho' : '')}
+                  className={`fare-class ${cfgOf(fare.Hang_ghe)?.theme ?? ''}` + (hetCho ? ' het-cho' : '') + (isPicked ? ' picked' : '')}
                   disabled={hetCho}
-                  onClick={() => onPick(flight, fare.Hang_ghe, fare.Gia_ve)}
+                  onClick={() => setPicked(fare.Hang_ghe)}
                   title={`Hành lý: ${fare.Hanh_ly_xach_tay} + ${fare.Hanh_ly_ky_gui}`}
                 >
                   {hetCho
                     ? <span className="fare-badge sold-out">Hết chỗ</span>
                     : con <= LOW_SEAT_THRESHOLD && <span className="fare-badge">{con} ghế còn lại</span>}
+                  {isPicked && <span className="fare-pick-tick"><Check size={14} /></span>}
                   <div className="fare-class-name">{cfgOf(fare.Hang_ghe)?.label ?? fare.Hang_ghe}</div>
                   <div className="fare-tu">từ</div>
                   <div className="fare-price">{fare.Gia_ve.toLocaleString('vi-VN')}</div>
                   <div className="fare-vnd">VND</div>
-                  <ChevronDown size={18} className="fare-chevron" />
                 </button>
               );
             })}
           </div>
+
+          {data && (
+            <button className="btn btn-primary fare-continue" onClick={proceed}>
+              Tiếp tục chọn chỗ ngồi <ArrowRight size={18} />
+            </button>
+          )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ===== Modal Sơ đồ ghế — chọn chỗ ngồi (giống sơ đồ khoang máy bay) =====
+function SeatMapModal({ flightId, title, subtitle, blocked, current, onClose, onPick }: {
+  flightId: number | string;
+  title: string;            // tên hành khách
+  subtitle: string;         // chặng + chuyến
+  blocked: string[];        // ghế đã được hành khách khác trong cùng đơn chọn
+  current?: string;         // ghế hiện đang chọn của hành khách này
+  onClose: () => void;
+  onPick: (seat: string, hang: string, gia: number) => void;
+}) {
+  const [data, setData] = useState<SeatMapData | null>(null);
+  const [error, setError] = useState('');
+  const [sel, setSel] = useState<string | undefined>(current || undefined);
+
+  useEffect(() => {
+    setData(null); setError('');
+    axios.get<SeatMapData>(`${API_BASE}/flights/${flightId}/seatmap`)
+      .then(r => setData(r.data))
+      .catch(() => setError('Không tải được sơ đồ ghế. Hãy kiểm tra Backend.'));
+  }, [flightId]);
+
+  const cols = data?.Cols ?? [];
+  const aisleIdx = Math.floor(cols.length / 2) - 1;   // chèn lối đi sau cột giữa
+
+  // Gom ghế theo hàng (số hàng tăng dần)
+  const rows = useMemo(() => {
+    if (!data) return [] as [number, Record<string, SeatInfo>][];
+    const byRow = new Map<number, Record<string, SeatInfo>>();
+    for (const s of data.Seats) {
+      if (!byRow.has(s.Hang)) byRow.set(s.Hang, {});
+      byRow.get(s.Hang)![s.Cot] = s;
+    }
+    return [...byRow.entries()].sort((a, b) => a[0] - b[0]);
+  }, [data]);
+
+  // Bảng giá theo hạng (lấy từ chính sơ đồ ghế), sắp theo giá tăng dần
+  const classPrices = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const s of data?.Seats ?? []) if (!m.has(s.Hang_ghe)) m.set(s.Hang_ghe, s.Gia_ve);
+    return [...m.entries()].sort((a, b) => a[1] - b[1]);
+  }, [data]);
+
+  const selSeat = data?.Seats.find(s => s.ViTriGhe === sel);
+
+  const stateOf = (s: SeatInfo) => {
+    if (s.ViTriGhe === sel) return 'selected';
+    if (!s.Con_trong || blocked.includes(s.ViTriGhe)) return 'taken';
+    return 'free';   // mọi hạng đều chọn được — hạng & giá theo chính ghế đó
+  };
+
+  return (
+    <div className="fare-overlay" onMouseDown={onClose}>
+      <div className="seatmap-modal" onMouseDown={e => e.stopPropagation()}>
+        <button className="fare-close" onClick={onClose} title="Đóng"><X size={20} /></button>
+        <div className="seatmap-head">
+          <h3>Chọn chỗ ngồi · {title}</h3>
+          <div className="seatmap-sub">{subtitle}</div>
+        </div>
+
+        <div className="seatmap-legend">
+          {classPrices.map(([hang, gia]) => (
+            <span key={hang}><i className={'seat-dot ' + seatClassCss(hang)} /> {hang} · {formatMoney(gia)}</span>
+          ))}
+          <span><i className="seat-dot taken" /> Đã có người</span>
+        </div>
+
+        {!data && !error && <div className="fare-loading"><span className="spinner" /> Đang tải sơ đồ ghế...</div>}
+        {error && <div className="error-message" style={{ margin: '1rem' }}>{error}</div>}
+
+        {data && (
+          <>
+            <div className="seatmap-cabin">
+              <div className="seatmap-nose"><Plane size={15} /> Đầu máy bay</div>
+              <div className="seatmap-row seatmap-colhead">
+                <span className="seat-rownum" />
+                {cols.map((c, idx) => (
+                  <span key={c} className={'seat-col-label' + (idx === aisleIdx ? ' aisle' : '')}>{c}</span>
+                ))}
+              </div>
+              {rows.map(([rowNo, seats]) => (
+                <div className="seatmap-row" key={rowNo}>
+                  <span className="seat-rownum">{rowNo}</span>
+                  {cols.map((c, idx) => {
+                    const s = seats[c];
+                    const cls = 'seat-cell' + (idx === aisleIdx ? ' aisle' : '');
+                    if (!s) return <span key={c} className={cls + ' empty'} />;
+                    const st = stateOf(s);
+                    const colorCls = st === 'free' ? ' ' + seatClassCss(s.Hang_ghe) : '';
+                    return (
+                      <button
+                        key={c}
+                        className={`${cls} seat ${st}${colorCls}`}
+                        title={`${s.ViTriGhe} · ${s.Hang_ghe} · ${formatMoney(s.Gia_ve)}${st === 'taken' ? ' · đã có người' : ''}`}
+                        disabled={st === 'taken'}
+                        onClick={() => setSel(s.ViTriGhe)}
+                      >
+                        {st === 'selected' ? <Check size={14} /> : c}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+
+            <div className="seatmap-foot">
+              <div className="seatmap-pick">
+                {selSeat
+                  ? <>Ghế <strong>{selSeat.ViTriGhe}</strong> · {selSeat.Hang_ghe} · <strong>{formatMoney(selSeat.Gia_ve)}</strong></>
+                  : 'Chưa chọn ghế'}
+              </div>
+              <button className="btn btn-primary" disabled={!selSeat}
+                onClick={() => selSeat && onPick(selSeat.ViTriGhe, selSeat.Hang_ghe, selSeat.Gia_ve)}>
+                <Check size={16} /> Xác nhận ghế
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -624,6 +797,8 @@ function App() {
 
   // ===== Bước 3: Hành khách =====
   const [passengerForms, setPassengerForms] = useState<PassengerForm[]>([emptyPassenger()]);
+  // Đang chọn ghế cho hành khách nào / chiều nào
+  const [seatPick, setSeatPick] = useState<{ idx: number; leg: 'di' | 've' } | null>(null);
 
   // ===== Kết quả đặt vé (sau khi thanh toán giỏ) =====
   const [bookingResult, setBookingResult] = useState<BookingResult | null>(null);
@@ -819,18 +994,46 @@ function App() {
       setSelectedReturn({ ...flight, Gia_ve: giaVe });
       setSelectedOutbound(prev => prev ? { ...prev, Gia_ve: priceFor(prev, hangGhe) } : prev);
     }
+    // Giữ thông tin khách nhưng XOÁ ghế/hạng/giá đã chọn (vì chuyến có thể đã đổi).
     setPassengerForms(prev =>
-      Array.from({ length: search.passengers }, (_, i) => prev[i] ?? emptyPassenger()));
+      Array.from({ length: search.passengers }, (_, i) =>
+        ({ ...(prev[i] ?? emptyPassenger()), Ghe_di: '', Ghe_ve: '', Hang_di: '', Hang_ve: '', Tien_di: 0, Tien_ve: 0 })));
     setStep(3);
   };
 
-  // ===== Bước 3 → Thêm hành trình vào giỏ vé =====
+  // ===== Bước 3 (Chọn chỗ ngồi) → Bước 4 (Thông tin hành khách) =====
+  const proceedFromSeats = () => {
+    const needReturn = !!selectedReturn;
+    const pax = passengerForms.slice(0, search.passengers);
+    if (pax.some(p => !p.Ghe_di || (needReturn && !p.Ghe_ve))) {
+      setError('Vui lòng chọn chỗ ngồi cho tất cả hành khách (cả chiều về nếu khứ hồi).');
+      return;
+    }
+    setError('');
+    setStep(4);
+  };
+
+  // ===== Bước 4 → Thêm hành trình vào giỏ vé =====
   const handlePassengerSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedOutbound) return;
     const ids = passengerForms.map(p => p.So_giay_to.trim());
     if (new Set(ids).size !== ids.length) {
       setError('Hai hành khách không được trùng Số giấy tờ (CCCD/Passport)');
+      return;
+    }
+    // Bắt buộc chọn ghế cho mọi hành khách (cả chiều về nếu khứ hồi)
+    const needReturn = !!selectedReturn;
+    if (passengerForms.some(p => !p.Ghe_di || (needReturn && !p.Ghe_ve))) {
+      setError('Vui lòng chọn chỗ ngồi cho tất cả hành khách (cả chiều về nếu khứ hồi).');
+      return;
+    }
+    const segCheck = (sel: (p: PassengerForm) => string | undefined) => {
+      const seats = passengerForms.map(sel).filter(Boolean) as string[];
+      return new Set(seats).size === seats.length;
+    };
+    if (!segCheck(p => p.Ghe_di) || (needReturn && !segCheck(p => p.Ghe_ve))) {
+      setError('Hai hành khách không được chọn trùng một ghế.');
       return;
     }
     setError('');
@@ -981,8 +1184,15 @@ function App() {
             )}
           </div>
         </nav>
-        <h1><Plane size={30} /> VNAir Booking</h1>
-        <p>Đặt vé máy bay nhanh chóng · Kết nối trực tiếp MySQL</p>
+        <div className="hero-content">
+          <h1><span className="hero-logo"><Plane size={26} /></span> VNAir Booking</h1>
+          <p className="hero-tagline">Đặt vé máy bay trực tuyến — nhanh chóng, tiện lợi &amp; an toàn</p>
+          <div className="hero-badges">
+            <span><PlaneTakeoff size={15} /> Bay thẳng toàn quốc</span>
+            <span><Calendar size={15} /> Lịch bay linh hoạt</span>
+            <span><ShieldCheck size={15} /> Thanh toán an toàn</span>
+          </div>
+        </div>
       </header>
 
       <div className="app-container">
@@ -1010,6 +1220,38 @@ function App() {
         {fareFlight && (
           <FareModal flight={fareFlight} onClose={() => setFareFlight(null)} onPick={selectFlight} />
         )}
+
+        {/* ============ Sơ đồ ghế — chọn chỗ ngồi ============ */}
+        {seatPick && (() => {
+          const flight = seatPick.leg === 'di' ? selectedOutbound : selectedReturn;
+          if (!flight) return null;
+          const cur = seatPick.leg === 'di'
+            ? passengerForms[seatPick.idx]?.Ghe_di
+            : passengerForms[seatPick.idx]?.Ghe_ve;
+          const blocked = passengerForms
+            .filter((_, j) => j !== seatPick.idx)
+            .map(p => seatPick.leg === 'di' ? p.Ghe_di : p.Ghe_ve)
+            .filter(Boolean) as string[];
+          return (
+            <SeatMapModal
+              flightId={flight.ID_Chuyen_Bay}
+              title={passengerForms[seatPick.idx]?.Ho_ten?.trim() || `Hành khách ${seatPick.idx + 1}`}
+              subtitle={`${seatPick.leg === 'di' ? 'Chiều đi' : 'Chiều về'} · ${flight.Ma_SB_di} → ${flight.Ma_SB_den} · ${flight.Ma_hang}${flight.So_hieu_chuyen_bay}`}
+              blocked={blocked}
+              current={cur}
+              onClose={() => setSeatPick(null)}
+              onPick={(seat, hang, gia) => {
+                const di = seatPick.leg === 'di';
+                setPassengerForms(fs => fs.map((f, j) => j === seatPick.idx
+                  ? (di
+                      ? { ...f, Ghe_di: seat, Hang_di: hang, Tien_di: gia }
+                      : { ...f, Ghe_ve: seat, Hang_ve: hang, Tien_ve: gia })
+                  : f));
+                setSeatPick(null);
+              }}
+            />
+          );
+        })()}
 
         {/* ============ Bước 1: Tìm kiếm ============ */}
         {view === 'flow' && step === 1 && (
@@ -1216,7 +1458,56 @@ function App() {
         )}
 
         {/* ============ Bước 3: Thông tin hành khách ============ */}
-        {view === 'flow' && step === 3 && (
+        {/* ============ Bước 3: Chọn chỗ ngồi ============ */}
+        {view === 'flow' && step === 3 && selectedOutbound && (
+          <div className="card">
+            <h2>Chọn chỗ ngồi</h2>
+            <div className="seatpick-list">
+              {Array.from({ length: search.passengers }, (_, i) => {
+                const p = passengerForms[i] ?? emptyPassenger();
+                const done = !!p.Ghe_di && (!selectedReturn || !!p.Ghe_ve);
+                return (
+                  <div className={'seatpick-pax' + (done ? ' done' : '')} key={i}>
+                    <div className="seatpick-pax-head">
+                      <span className="pax-avatar">{i + 1}</span>
+                      <div className="pax-title">Hành khách {i + 1}</div>
+                      <span className={'pax-status ' + (done ? 'ok' : 'pending')}>
+                        {done ? <><Check size={13} /> Đã chọn ghế</> : 'Chưa chọn ghế'}
+                      </span>
+                    </div>
+                    <div className="seat-pick-row">
+                      <button type="button" className={'seat-pick-btn' + (p.Ghe_di ? ' chosen' : '')}
+                        onClick={() => setSeatPick({ idx: i, leg: 'di' })}>
+                        <PlaneTakeoff size={15} />
+                        {p.Ghe_di
+                          ? <span>Đi · <strong>{p.Ghe_di}</strong> · {p.Hang_di} · {formatMoney(p.Tien_di ?? 0)}</span>
+                          : <span>Chọn ghế chiều đi</span>}
+                      </button>
+                      {selectedReturn && (
+                        <button type="button" className={'seat-pick-btn' + (p.Ghe_ve ? ' chosen' : '')}
+                          onClick={() => setSeatPick({ idx: i, leg: 've' })}>
+                          <PlaneLanding size={15} />
+                          {p.Ghe_ve
+                            ? <span>Về · <strong>{p.Ghe_ve}</strong> · {p.Hang_ve} · {formatMoney(p.Tien_ve ?? 0)}</span>
+                            : <span>Chọn ghế chiều về</span>}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="row" style={{ marginTop: '1rem' }}>
+              <button type="button" className="btn btn-secondary col" onClick={() => setStep(2)}>Quay lại</button>
+              <button type="button" className="btn btn-primary col" onClick={proceedFromSeats}>
+                Tiếp tục <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ============ Bước 4: Thông tin hành khách ============ */}
+        {view === 'flow' && step === 4 && (
           <div className="card">
             <h2>Thông tin hành khách ({passengerForms.length})</h2>
             <form onSubmit={handlePassengerSubmit}>
@@ -1272,10 +1563,17 @@ function App() {
                       />
                     </div>
                   </div>
+                  <div className="seat-summary-line">
+                    <PlaneTakeoff size={14} /> Đi: <strong>{p.Ghe_di || '—'}</strong>
+                    {p.Hang_di && <> · {p.Hang_di} · {formatMoney(p.Tien_di ?? 0)}</>}
+                    {selectedReturn && <> · <PlaneLanding size={14} /> Về: <strong>{p.Ghe_ve || '—'}</strong>
+                      {p.Hang_ve && <> · {p.Hang_ve} · {formatMoney(p.Tien_ve ?? 0)}</>}</>}
+                    <button type="button" className="seat-edit-link" onClick={() => setStep(3)}>Đổi ghế</button>
+                  </div>
                 </fieldset>
               ))}
               <div className="row" style={{ marginTop: '1rem' }}>
-                <button type="button" className="btn btn-secondary col" onClick={() => setStep(2)}>Quay lại</button>
+                <button type="button" className="btn btn-secondary col" onClick={() => setStep(3)}>Quay lại</button>
                 <button type="submit" className="btn btn-primary col"><ShoppingCart size={16} /> Thêm vào giỏ vé</button>
               </div>
             </form>
@@ -1319,13 +1617,15 @@ function App() {
                           </div>
                           <div className="cart-leg-time">
                             {format(new Date(f.Gio_di), 'HH:mm dd/MM')} – {format(new Date(f.Gio_den), 'HH:mm')}
-                            {' · '}{formatDuration(f.Thoi_gian_bay_phut)} · {formatMoney(f.Gia_ve)}/khách
+                            {' · '}{formatDuration(f.Thoi_gian_bay_phut)}
                           </div>
                         </div>
                       ))}
                       <div className="cart-pax-list">
                         {it.Hanh_khach.map((p, i) => (
-                          <span key={i} className="cart-pax-chip"><UserRound size={12} /> {p.Ho_ten || `Khách ${i + 1}`}</span>
+                          <span key={i} className="cart-pax-chip"><UserRound size={12} /> {p.Ho_ten || `Khách ${i + 1}`}
+                            {p.Ghe_di && <em className="cart-seat"> · {p.Ghe_di}{p.Ghe_ve ? `/${p.Ghe_ve}` : ''} · {p.Hang_di}{p.Hang_ve && p.Hang_ve !== p.Hang_di ? `/${p.Hang_ve}` : ''}</em>}
+                          </span>
                         ))}
                       </div>
                       <div className="cart-item-total">

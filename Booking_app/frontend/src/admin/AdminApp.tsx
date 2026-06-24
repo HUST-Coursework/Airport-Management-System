@@ -690,7 +690,6 @@ function Dashboard({ user, onLogout }: { user: AdminUser; onLogout: () => void }
   const [acAirline, setAcAirline] = useState('');
   const [acAvailable, setAcAvailable] = useState(false);
   const [flAirline, setFlAirline] = useState('');
-  const [flUpcoming, setFlUpcoming] = useState(true);
   const [flFrom, setFlFrom] = useState('');
   const [flDep, setFlDep] = useState('');   // sân bay đi
   const [flArr, setFlArr] = useState('');   // sân bay đến
@@ -730,7 +729,6 @@ function Dashboard({ user, onLogout }: { user: AdminUser; onLogout: () => void }
     try {
       const params: Record<string, string | number | boolean> = { page: flPage, limit: PAGE_SIZE };
       if (flAirline) params.airline = flAirline;
-      if (flUpcoming) params.upcoming_only = true;
       if (flFrom) params.from_date = flFrom;
       if (flDep) params.dep = flDep;
       if (flArr) params.arr = flArr;
@@ -742,7 +740,7 @@ function Dashboard({ user, onLogout }: { user: AdminUser; onLogout: () => void }
     } catch (err) {
       setError(apiError(err, 'Không tải được lịch chuyến bay. Kiểm tra Backend (cổng 8000) & MySQL.'));
     } finally { setLoading(false); }
-  }, [flAirline, flUpcoming, flFrom, flDep, flArr, flSearch, flPage]);
+  }, [flAirline, flFrom, flDep, flArr, flSearch, flPage]);
 
   // Debounce ô tìm kiếm chuyến bay → đổi flSearch sau 350ms, reset về trang 1
   useEffect(() => {
@@ -878,14 +876,6 @@ function Dashboard({ user, onLogout }: { user: AdminUser; onLogout: () => void }
                     onChange={e => { setFlFrom(e.target.value); setFlPage(1); }} />
                 </div>
 
-                <div className="fld">
-                  <label>&nbsp;</label>
-                  <label className={flUpcoming ? 'chip selected' : 'chip'}>
-                    <input type="checkbox" checked={flUpcoming}
-                      onChange={() => { setFlUpcoming(v => !v); setFlPage(1); }} />
-                    Chỉ chuyến sắp tới
-                  </label>
-                </div>
 
                 {(flAirline || flDep || flArr || flFrom || flSearchInput) && (
                   <div className="fld">

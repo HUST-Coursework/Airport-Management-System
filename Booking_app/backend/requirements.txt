@@ -1,0 +1,7 @@
+# Backend FastAPI - Hệ thống đặt vé máy bay (flight_booking)
+# Cài đặt:  pip install -r requirements.txt
+fastapi>=0.110
+uvicorn[standard]>=0.27
+SQLAlchemy>=2.0
+PyMySQL>=1.1
+pydantic>=2.6

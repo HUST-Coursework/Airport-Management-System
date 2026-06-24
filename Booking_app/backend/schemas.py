@@ -14,7 +14,7 @@ class SanBayBase(BaseModel):
 
 # ----- Bước 2: Kết quả tìm chuyến bay -----
 class FlightSearchResult(BaseModel):
-    ID_Chuyen_Bay: int
+    ID_Chuyen_Bay: str
     So_hieu_chuyen_bay: str
     Gio_di: datetime
     Gio_den: datetime
@@ -41,7 +41,7 @@ class FareOption(BaseModel):
 
 
 class FlightFares(BaseModel):
-    ID_Chuyen_Bay: int
+    ID_Chuyen_Bay: str
     So_hieu_chuyen_bay: str
     Gio_di: datetime
     Gio_den: datetime
@@ -70,7 +70,7 @@ class CustomerLogin(BaseModel):
 
 
 class CustomerOut(BaseModel):
-    ID_Khach_Hang: int
+    ID_Khach_Hang: str
     Email: str
     Ho_ten: str
     So_dien_thoai: Optional[str] = None
@@ -101,6 +101,24 @@ class MyTicket(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+# ----- Sơ đồ ghế (chọn chỗ ngồi) -----
+class SeatInfo(BaseModel):
+    ViTriGhe: str
+    Hang_ghe: str          # tên hiển thị (Phổ thông / Thương gia / Hạng nhất)
+    Hang: int              # số hàng ghế, vd 10
+    Cot: str               # chữ cột, vd 'A'
+    Gia_ve: float          # giá vé theo hạng của ghế này trên chuyến
+    Con_trong: bool        # còn trống (chưa bán & chưa bị giữ chỗ)
+
+
+class SeatMap(BaseModel):
+    ID_Chuyen_Bay: str
+    So_hieu_may_bay: str
+    So_hieu_chuyen_bay: Optional[str] = None
+    Cols: List[str]        # thứ tự cột, vd ['A','B','C','D','E','F']
+    Seats: List[SeatInfo]
+
+
 # ----- Bước 3 & 4: Đặt vé -----
 class PassengerInfo(BaseModel):
     Ho_ten: str = Field(min_length=1)
@@ -108,19 +126,23 @@ class PassengerInfo(BaseModel):
     Ngay_sinh: date
     Quoc_tich: str
     So_dien_thoai: str
+    Ghe_di: Optional[str] = None    # ghế chọn cho chiều đi (None = tự gán)
+    Ghe_ve: Optional[str] = None    # ghế chọn cho chiều về (None = tự gán)
 
 
 class BookingRequest(BaseModel):
-    ID_Chuyen_Bay_di: int
-    ID_Chuyen_Bay_ve: Optional[int] = None   # khứ hồi thì có, một chiều thì None
-    Hang_ghe: str
+    ID_Chuyen_Bay_di: str
+    ID_Chuyen_Bay_ve: Optional[str] = None   # khứ hồi thì có, một chiều thì None
+    # Hạng ghế CHỈ là mặc định khi hành khách không tự chọn ghế (tự gán).
+    # Hạng thực của mỗi vé được suy ra từ ghế (GHE_MAY_BAY.HangGhe).
+    Hang_ghe: Optional[str] = None
     Hanh_khach: List[PassengerInfo] = Field(min_length=1)
 
 
 class TicketInfo(BaseModel):
     Ma_ve: str                       # mã đặt chỗ PNR
     Ho_ten: str
-    ID_Hanh_Khach: int
+    ID_Hanh_Khach: str
     So_hieu_chuyen_bay: str
     Chieu: str                       # "Chiều đi" / "Chiều về"
     Gia_ve: float
@@ -209,7 +231,7 @@ class PaginatedAircraft(BaseModel):
 
 # ----- Lên lịch Chuyến bay -----
 class FlightAdminOut(BaseModel):
-    ID_Chuyen_Bay: int
+    ID_Chuyen_Bay: str
     So_hieu_chuyen_bay: Optional[str] = None
     Gio_di: datetime
     Gio_den: datetime
@@ -271,7 +293,7 @@ class ManifestPassenger(BaseModel):
 
 
 class ManifestOut(BaseModel):
-    ID_Chuyen_Bay: int
+    ID_Chuyen_Bay: str
     So_hieu_chuyen_bay: Optional[str] = None
     Tuyen: str
     Gio_di: datetime

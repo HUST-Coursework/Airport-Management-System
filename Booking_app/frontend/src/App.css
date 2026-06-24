@@ -57,30 +57,64 @@ h1, h2, h3 {
   z-index: -1;
 }
 
-.hero h1 {
-  margin: 0;
-  font-size: 2.5rem;
-  font-weight: 800;
+.hero-content {
+  max-width: 720px;
+  margin: 0 auto;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.8rem;
 }
 
-.hero h1 svg {
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+.hero h1 {
+  margin: 0;
+  font-size: clamp(2rem, 4vw, 2.7rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.hero-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 14px;
-  padding: 8px;
   backdrop-filter: blur(4px);
 }
 
-.hero p {
-  margin: 0.6rem 0 0;
-  opacity: 0.78;
-  font-size: 1.02rem;
+.hero-tagline {
+  margin: 0.7rem 0 0;
+  opacity: 0.82;
+  font-size: clamp(0.95rem, 2vw, 1.08rem);
   font-weight: 500;
 }
+
+.hero-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-top: 1.4rem;
+}
+.hero-badges span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.95rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+}
+.hero-badges svg { opacity: 0.95; }
 
 .app-container {
   max-width: 1060px;
@@ -1422,7 +1456,28 @@ h1, h2, h3 {
   z-index: 2;
 }
 .fare-close:hover { color: var(--danger); border-color: #fda29b; background: #fee4e2; }
-.fare-card { padding: 1.6rem 1.6rem 1.4rem; }
+/* Thanh trên cùng giữ chỗ cho nút X — tránh X đè lên giờ bay */
+.fare-topbar { height: 40px; }
+.fare-card { padding: 0.4rem 1.6rem 1.4rem; }
+.fare-hint {
+  display: flex; align-items: center; gap: 0.45rem;
+  font-size: 0.82rem; color: var(--text-light);
+  background: #f6fbf8; border: 1px solid var(--primary-border);
+  border-radius: 9px; padding: 0.55rem 0.75rem; margin-bottom: 1rem;
+}
+.fare-class { position: relative; }
+.fare-class.picked { outline: 3px solid var(--primary); outline-offset: 2px; }
+.fare-pick-tick {
+  position: absolute; top: 8px; left: 8px;
+  background: var(--primary); color: #fff; border-radius: 50%;
+  width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+}
+.fare-continue {
+  margin-top: 1.3rem; width: 100%;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+  font-size: 1.02rem; padding: 0.85rem;
+}
 
 /* Thông tin chuyến */
 .fare-flight {
@@ -1495,6 +1550,7 @@ h1, h2, h3 {
 .fare-class.pho-thong { background: #18606e; }
 .fare-class.dac-biet { background: #cbdcd9; color: #143b3f; }
 .fare-class.thuong-gia { background: #d6a93e; color: #3a2c07; }
+.fare-class.hang-nhat { background: linear-gradient(135deg, #4c1d95, #7c3aed); color: #fff; }
 .fare-class.het-cho { opacity: 0.55; filter: grayscale(0.4); }
 
 .fare-class-name { font-weight: 800; font-size: 0.98rem; letter-spacing: 0.01em; }
@@ -1818,3 +1874,228 @@ h1, h2, h3 {
   .myticket-bigtime { font-size: 1.15rem; }
   .myticket-info-row { gap: 0.3rem; }
 }
+
+/* =====================================================================
+   Sơ đồ ghế — chọn chỗ ngồi (SeatMapModal)
+   ===================================================================== */
+.seatmap-modal {
+  position: relative;
+  background: #fff;
+  border-radius: 16px;
+  width: min(560px, 96vw);
+  max-height: 92vh;
+  overflow: auto;
+  padding: 1.4rem 1.4rem 1rem;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+}
+.seatmap-head h3 { margin: 0 0 0.2rem; font-size: 1.15rem; }
+.seatmap-sub { color: var(--text-light); font-size: 0.85rem; margin-bottom: 0.8rem; }
+
+.seatmap-legend {
+  display: flex; flex-wrap: wrap; gap: 0.9rem;
+  font-size: 0.78rem; color: var(--text-light);
+  padding: 0.6rem 0; border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border); margin-bottom: 1rem;
+}
+.seatmap-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.seat-dot { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.seat-dot.free { background: #fff; border: 1.5px solid var(--primary, #0a5); }
+.seat-dot.selected { background: var(--primary, #0a5); }
+.seat-dot.taken { background: #d7dbe0; }
+.seat-dot.disabled { background: #f0f1f3; border: 1px dashed #c4c9d0; }
+
+/* Khoang máy bay */
+.seatmap-cabin {
+  --seat: 36px;
+  background: linear-gradient(#f7f9fb, #eef2f6);
+  border: 1px solid var(--border);
+  border-radius: 18px 18px 12px 12px;
+  padding: 0.9rem 1rem 1.2rem;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.seatmap-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.seatmap-colhead { margin-bottom: 0.5rem; }
+.seat-rownum {
+  width: 26px; text-align: center; flex: 0 0 26px;
+  font-size: 0.72rem; color: var(--text-light); font-weight: 600;
+}
+.seat-col-label {
+  width: var(--seat); text-align: center; flex: 0 0 var(--seat);
+  font-size: 0.74rem; color: var(--text-light); font-weight: 700;
+}
+.seat-cell { width: var(--seat); height: var(--seat); flex: 0 0 var(--seat); }
+.seat-cell.empty { background: transparent; }
+/* lối đi sau cột giữa */
+.seat-cell.aisle, .seat-col-label.aisle { margin-right: 22px; }
+
+/* Ghế (hình ghế ngồi) */
+button.seat {
+  position: relative;
+  border: none; padding: 0; cursor: pointer;
+  border-radius: 6px 6px 8px 8px;
+  font-size: 0.62rem; font-weight: 700; color: #5a6472;
+  display: flex; align-items: flex-end; justify-content: center;
+  padding-bottom: 3px;
+  transition: transform 0.06s ease, background 0.12s ease;
+}
+button.seat::before {            /* lưng ghế */
+  content: ''; position: absolute; top: 3px; left: 4px; right: 4px; height: 7px;
+  border-radius: 4px 4px 2px 2px; background: rgba(0, 0, 0, 0.12);
+}
+button.seat.free { background: #fff; box-shadow: inset 0 0 0 1.5px var(--primary, #0a5); color: var(--primary, #0a5); }
+button.seat.free::before { background: var(--primary-border, #b6e3c9); }
+button.seat.free:hover { transform: translateY(-1px); background: #eafaf0; }
+button.seat.selected { background: var(--primary, #0a5); color: #fff; box-shadow: 0 3px 8px rgba(0,0,0,0.25); }
+button.seat.selected::before { background: rgba(255, 255, 255, 0.55); }
+button.seat.taken { background: #d7dbe0; color: #9aa1ab; cursor: not-allowed; }
+button.seat.taken::before { background: rgba(0, 0, 0, 0.14); }
+button.seat.disabled { background: #f0f1f3; color: #c4c9d0; cursor: not-allowed; }
+button.seat.disabled::before { background: rgba(0, 0, 0, 0.06); }
+
+.seatmap-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--border);
+}
+.seatmap-foot .btn { width: auto; }
+.seatmap-pick { font-size: 0.9rem; color: var(--text-light); }
+.seatmap-pick strong { color: var(--primary, #0a5); font-size: 1.05rem; }
+
+/* Nút chọn ghế trong form hành khách */
+.seat-pick-row { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.7rem; }
+.seat-pick-btn {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.5rem 0.85rem; border-radius: 9px; cursor: pointer;
+  border: 1.5px dashed var(--primary-border, #b6e3c9);
+  background: #f6fbf8; color: var(--primary, #0a5);
+  font-size: 0.85rem; font-weight: 600;
+}
+.seat-pick-btn:hover { background: #eafaf0; }
+.seat-pick-btn.chosen { border-style: solid; background: var(--primary, #0a5); color: #fff; }
+.seat-pick-btn.chosen strong { color: #fff; }
+.cart-seat { font-style: normal; color: var(--primary, #0a5); font-weight: 700; }
+
+/* Bước 3 — danh sách chọn ghế theo hành khách */
+.seatpick-list { display: flex; flex-direction: column; gap: 0.8rem; }
+.seatpick-pax {
+  border: 1px solid var(--border); border-radius: 12px;
+  padding: 0.8rem 1rem; background: var(--surface, #fff);
+}
+.seatpick-pax-name {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  font-weight: 700; margin-bottom: 0.6rem;
+}
+/* Dòng tóm tắt ghế (trong form thông tin hành khách) */
+.seat-summary-line {
+  display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;
+  margin-top: 0.7rem; font-size: 0.85rem; color: var(--text-light);
+}
+.seat-summary-line strong { color: var(--primary, #0a5); }
+.seat-edit-link {
+  margin-left: auto; background: none; border: none; cursor: pointer;
+  color: var(--primary, #0a5); font-weight: 600; font-size: 0.82rem; text-decoration: underline;
+}
+
+/* Màu ghế theo hạng (mọi hạng đều chọn được) */
+.seat-dot.cls-pt { background: #fff; border: 1.5px solid #16a34a; }
+.seat-dot.cls-tg { background: #fff; border: 1.5px solid #d97706; }
+.seat-dot.cls-hn { background: #fff; border: 1.5px solid #7c3aed; }
+button.seat.free.cls-pt { box-shadow: inset 0 0 0 1.5px #16a34a; color: #15803d; }
+button.seat.free.cls-pt::before { background: #bbf7d0; }
+button.seat.free.cls-pt:hover { background: #ecfdf3; }
+button.seat.free.cls-tg { box-shadow: inset 0 0 0 1.5px #d97706; color: #b45309; }
+button.seat.free.cls-tg::before { background: #fde68a; }
+button.seat.free.cls-tg:hover { background: #fffbeb; }
+button.seat.free.cls-hn { box-shadow: inset 0 0 0 1.5px #7c3aed; color: #6d28d9; }
+button.seat.free.cls-hn::before { background: #ddd6fe; }
+button.seat.free.cls-hn:hover { background: #f5f3ff; }
+
+/* =====================================================================
+   Sơ đồ ghế — bản trau chuốt (override phần trên)
+   ===================================================================== */
+.seatmap-modal { width: min(600px, 96vw); }
+.seatmap-head { padding-right: 2.4rem; }            /* chừa chỗ nút X */
+.seatmap-legend { gap: 0.5rem; }
+.seatmap-legend span {
+  background: #f3f5f8; border-radius: 999px; padding: 0.28rem 0.65rem; font-weight: 600;
+}
+.seatmap-cabin {
+  --seat: 38px;
+  position: relative;
+  background:
+    radial-gradient(120% 55% at 50% -8%, #eaf1f9, transparent 72%),
+    linear-gradient(#fcfdff, #eef2f6);
+  border: 1px solid var(--border);
+  border-radius: 64px 64px 16px 16px;
+  padding-top: 0.3rem;
+  box-shadow: inset 0 1px 0 #fff, 0 12px 26px rgba(16, 24, 40, 0.07);
+}
+.seatmap-nose {
+  display: flex; align-items: center; justify-content: center; gap: 0.4rem;
+  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  color: #9aa4b2; padding: 0.55rem 0 0.35rem;
+}
+.seatmap-nose::before, .seatmap-nose::after {
+  content: ''; height: 1px; width: 34px; background: linear-gradient(90deg, transparent, #c9d2dd);
+}
+.seatmap-nose::after { transform: scaleX(-1); }
+/* Ghế: to hơn, bo mềm, hiệu ứng hover/selected mượt */
+button.seat { border-radius: 8px 8px 11px 11px; font-size: 0.64rem; }
+button.seat.free:hover { transform: translateY(-2px) scale(1.07); }
+button.seat.selected {
+  transform: scale(1.1);
+  box-shadow: 0 0 0 3px rgba(8, 130, 86, 0.18), 0 6px 14px rgba(0, 0, 0, 0.28);
+}
+/* Lối đi rộng hơn + nét chỉ dẫn mờ */
+.seat-cell.aisle, .seat-col-label.aisle { margin-right: 26px; }
+.seatmap-foot { gap: 1rem; }
+.seatmap-foot .btn { padding: 0.7rem 1.2rem; }
+.seatmap-pick strong { color: var(--primary, #0a5); }
+
+/* =====================================================================
+   Bước 3 — Chọn chỗ ngồi (danh sách hành khách) — bản trau chuốt
+   ===================================================================== */
+.seatpick-list { gap: 1rem; }
+.seatpick-pax {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1rem 1.1rem;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.seatpick-pax:hover { box-shadow: var(--shadow); }
+.seatpick-pax.done {
+  border-color: var(--primary-border);
+  background: linear-gradient(#ffffff, var(--primary-soft));
+}
+.seatpick-pax-head { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.85rem; }
+.pax-avatar {
+  width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--grad); color: #fff; font-weight: 800; font-size: 0.95rem;
+  box-shadow: 0 2px 6px rgba(30, 86, 214, 0.3);
+}
+.pax-title { font-weight: 700; font-size: 1.02rem; }
+.pax-status {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 0.3rem;
+  font-size: 0.78rem; font-weight: 700; padding: 0.3rem 0.75rem; border-radius: 999px;
+}
+.pax-status.ok { background: var(--success-soft); color: var(--success); }
+.pax-status.pending { background: #f2f4f7; color: var(--text-light); }
+
+/* Nút chọn ghế — to, cân, bo mềm */
+.seat-pick-row { gap: 0.7rem; }
+.seat-pick-btn {
+  flex: 1 1 auto; justify-content: center;
+  padding: 0.72rem 1rem; border-radius: 11px; font-size: 0.9rem;
+  border: 1.5px dashed var(--primary-border); background: var(--primary-soft); color: var(--primary-dark);
+}
+.seat-pick-btn:hover { background: #e3ecfe; border-color: var(--primary); }
+.seat-pick-btn.chosen {
+  border-style: solid; border-color: transparent;
+  background: var(--grad); color: #fff;
+  box-shadow: 0 3px 10px rgba(30, 86, 214, 0.28);
+}
+.seat-pick-btn.chosen strong { color: #fff; }

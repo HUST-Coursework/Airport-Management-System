@@ -1,0 +1,24 @@
+# ===== macOS =====
+.DS_Store
+**/.DS_Store
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# ===== Node / Vite =====
+node_modules/
+*.local
+Booking_app/frontend/dist/
+Booking_app/frontend/dist-admin/
+
+# ===== Du lieu lon / dump khong can de chay =====
+Data_base/CB_data.csv
+QuanLyBay_backup.sql
+
+# ===== File nhap =====
+test.sql
+trigger_func.sql
